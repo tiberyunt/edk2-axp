@@ -1,0 +1,133 @@
+--- a/BaseTools/Source/Python/Common/DataType.py
++++ b/BaseTools/Source/Python/Common/DataType.py
+@@ -54,8 +54,9 @@
+ TAB_ARCH_AARCH64 = 'AARCH64'
+ TAB_ARCH_RISCV64 = 'RISCV64'
+ TAB_ARCH_LOONGARCH64 = 'LOONGARCH64'
+-
+-ARCH_SET_FULL = {TAB_ARCH_IA32, TAB_ARCH_X64, TAB_ARCH_EBC, TAB_ARCH_AARCH64, TAB_ARCH_RISCV64, TAB_ARCH_LOONGARCH64, TAB_ARCH_COMMON}
++TAB_ARCH_ALPHA64 = 'ALPHA64'
++
++ARCH_SET_FULL = {TAB_ARCH_IA32, TAB_ARCH_X64, TAB_ARCH_EBC, TAB_ARCH_AARCH64, TAB_ARCH_RISCV64, TAB_ARCH_LOONGARCH64, TAB_ARCH_ALPHA64, TAB_ARCH_COMMON}
+ 
+ SUP_MODULE_BASE = 'BASE'
+ SUP_MODULE_SEC = 'SEC'
+--- a/MdePkg/MdePkg.dec
++++ b/MdePkg/MdePkg.dec
+@@ -46,6 +46,9 @@
+ 
+ [Includes.RISCV64]
+   Include/RiscV64
++
++[Includes.ALPHA64]
++  Include/Alpha64
+ 
+ [Includes.LOONGARCH64]
+   Include/LoongArch64
+--- a/MdePkg/Include/Uefi/UefiBaseType.h
++++ b/MdePkg/Include/Uefi/UefiBaseType.h
+@@ -249,6 +249,7 @@
+ ///
+ /// PE32+ Machine type for LoongArch 32/64 images.
+ ///
++#define EFI_IMAGE_MACHINE_ALPHA64 0x0284
+ #define EFI_IMAGE_MACHINE_LOONGARCH32  0x6232
+ #define EFI_IMAGE_MACHINE_LOONGARCH64  0x6264
+ 
+@@ -286,6 +287,10 @@
+     ((Machine) == EFI_IMAGE_MACHINE_LOONGARCH64)
+ 
+ #define EFI_IMAGE_MACHINE_CROSS_TYPE_SUPPORTED(Machine)  (FALSE)
++
++    #elif defined (MDE_CPU_ALPHA64)
++#define EFI_IMAGE_MACHINE_TYPE_SUPPORTED(Machine) ((Machine) == EFI_IMAGE_MACHINE_ALPHA64)
++#define EFI_IMAGE_MACHINE_CROSS_TYPE_SUPPORTED(Machine) (FALSE)
+ 
+     #elif defined (MDE_CPU_EBC)
+ 
+--- a/MdePkg/Include/Uefi/UefiSpec.h
++++ b/MdePkg/Include/Uefi/UefiSpec.h
+@@ -2276,6 +2276,8 @@
+ #define EFI_REMOVABLE_MEDIA_FILE_NAME  EFI_REMOVABLE_MEDIA_FILE_NAME_IA32
+   #elif defined (MDE_CPU_X64)
+ #define EFI_REMOVABLE_MEDIA_FILE_NAME  EFI_REMOVABLE_MEDIA_FILE_NAME_X64
++  #elif defined (MDE_CPU_ALPHA64)
++#define EFI_REMOVABLE_MEDIA_FILE_NAME L"\\EFI\\BOOT\\BOOTAXP64.EFI"
+   #elif defined (MDE_CPU_EBC)
+ #define EFI_REMOVABLE_MEDIA_FILE_NAME  EFI_REMOVABLE_MEDIA_FILE_NAME_EBC
+   #elif defined (MDE_CPU_AARCH64)
+--- a/MdePkg/Include/Library/BaseLib.h
++++ b/MdePkg/Include/Library/BaseLib.h
+@@ -18,7 +18,12 @@
+ //
+ // Definitions for architecture-specific types
+ //
+-#if   defined (MDE_CPU_IA32)
++#if defined (MDE_CPU_ALPHA64)
++typedef struct { UINT64 S[7]; UINT64 Sp, Ra, Gp; } BASE_LIBRARY_JUMP_BUFFER;
++#define BASE_LIBRARY_JUMP_BUFFER_ALIGNMENT 8
++#endif
++
++#if defined (MDE_CPU_IA32)
+ ///
+ /// The IA-32 architecture context buffer used by SetJump() and LongJump().
+ ///
+--- a/MdePkg/Include/IndustryStandard/PeImage.h
++++ b/MdePkg/Include/IndustryStandard/PeImage.h
+@@ -28,6 +28,7 @@
+ //
+ // PE32+ Machine type for EFI images
+ //
++#define IMAGE_FILE_MACHINE_ALPHA64 0x0284
+ #define IMAGE_FILE_MACHINE_I386            0x014c
+ #define IMAGE_FILE_MACHINE_IA64            0x0200
+ #define IMAGE_FILE_MACHINE_EBC             0x0EBC
+--- a/MdePkg/Library/BaseLib/BaseLib.inf
++++ b/MdePkg/Library/BaseLib/BaseLib.inf
+@@ -438,3 +438,11 @@
+ 
+ [FeaturePcd]
+   gEfiMdePkgTokenSpaceGuid.PcdVerifyNodeInList  ## CONSUMES
++
++[Sources.ALPHA64]
++  Math64.c
++  Alpha64/CpuOps.c
++  Alpha64/Alpha.S
++  Alpha64/Division.S
++  IntelTdxNull.c
++  AmdSevNull.c
+--- a/MdePkg/Library/BasePeCoffLib/PeCoffLoaderEx.c
++++ b/MdePkg/Library/BasePeCoffLib/PeCoffLoaderEx.c
+@@ -50,7 +50,7 @@
+   )
+ {
+   if ((Machine == IMAGE_FILE_MACHINE_I386) || (Machine == IMAGE_FILE_MACHINE_X64) ||
+-      (Machine == IMAGE_FILE_MACHINE_EBC) || (Machine == IMAGE_FILE_MACHINE_ARM64))
++      (Machine == IMAGE_FILE_MACHINE_EBC) || (Machine == IMAGE_FILE_MACHINE_ARM64) || (Machine == IMAGE_FILE_MACHINE_ALPHA64))
+   {
+     return TRUE;
+   }
+--- a/MdePkg/Library/BasePeCoffLib/BasePeCoffLib.inf
++++ b/MdePkg/Library/BasePeCoffLib/BasePeCoffLib.inf
+@@ -39,7 +39,7 @@
+   BasePeCoffLibInternals.h
+   BasePeCoff.c
+ 
+-[Sources.IA32, Sources.X64, Sources.EBC, Sources.AARCH64]
++[Sources.IA32, Sources.X64, Sources.EBC, Sources.AARCH64, Sources.ALPHA64]
+   PeCoffLoaderEx.c
+ 
+ [Sources.RISCV64]
+--- a/MdePkg/Include/Protocol/DebugSupport.h
++++ b/MdePkg/Include/Protocol/DebugSupport.h
+@@ -799,7 +799,10 @@
+ ///
+ /// Universal EFI_SYSTEM_CONTEXT definition.
+ ///
++typedef struct { UINT64 R[32]; UINT64 Pc; UINT64 Status; } EFI_SYSTEM_CONTEXT_ALPHA64;
++
+ typedef union {
++  EFI_SYSTEM_CONTEXT_ALPHA64 *SystemContextAlpha64;
+   EFI_SYSTEM_CONTEXT_EBC            *SystemContextEbc;
+   EFI_SYSTEM_CONTEXT_IA32           *SystemContextIa32;
+   EFI_SYSTEM_CONTEXT_X64            *SystemContextX64;

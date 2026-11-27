@@ -1,0 +1,46 @@
+[Defines]
+ INF_VERSION = 0x0001001B
+ BASE_NAME = KotlPlatformDxe
+ FILE_GUID = 6e1c9cd0-7703-4fa4-835b-e6f1d305dd59
+ MODULE_TYPE = DXE_RUNTIME_DRIVER
+ ENTRY_POINT = PlatformEntry
+[Sources]
+ Platform.c
+ Services.c
+ Irq.S
+[Packages]
+ MdePkg/MdePkg.dec
+ MdeModulePkg/MdeModulePkg.dec
+ KotlPkg/KotlPkg.dec
+[LibraryClasses]
+ BaseLib
+ BaseMemoryLib
+ DebugLib
+ UefiBootServicesTableLib
+ UefiDriverEntryPoint
+ HobLib
+ UefiRuntimeServicesTableLib
+ LegacyPlatformLib
+ DxeServicesTableLib
+[Guids]
+ gKotlPlatformHobGuid
+[Depex]
+ TRUE
+
+[Protocols]
+ gEfiSimpleTextOutProtocolGuid
+ gEfiSimpleTextInProtocolGuid
+ gEfiCpuArchProtocolGuid
+ gEfiTimerArchProtocolGuid
+ gEfiSecurityArchProtocolGuid
+ gEfiSecurity2ArchProtocolGuid
+ gEfiBdsArchProtocolGuid
+ gEfiVariableArchProtocolGuid
+ gEfiVariableWriteArchProtocolGuid
+ gEfiResetArchProtocolGuid
+ gEfiRealTimeClockArchProtocolGuid
+ gEfiCapsuleArchProtocolGuid
+[Guids]
+ gFdtTableGuid
+ gEfiEventExitBootServicesGuid
+ gEfiEventVirtualAddressChangeGuid

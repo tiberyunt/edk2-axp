@@ -1,0 +1,13 @@
+[Defines]
+  INF_VERSION = 0x0001001B
+  BASE_NAME = AlphaSmoke
+  FILE_GUID = 26db80a7-0389-4677-9a65-d111b3e17db2
+  MODULE_TYPE = UEFI_APPLICATION
+  VERSION_STRING = 0.1
+  ENTRY_POINT = UefiMain
+[Sources.ALPHA64]
+  AlphaSmoke.c
+  Entry.S
+[Packages]
+  MdePkg/MdePkg.dec
+  KotlPkg/KotlPkg.dec

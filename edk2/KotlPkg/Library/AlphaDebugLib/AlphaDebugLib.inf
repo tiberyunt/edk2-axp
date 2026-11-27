@@ -1,0 +1,12 @@
+[Defines]
+ INF_VERSION = 0x0001001B
+ BASE_NAME = AlphaDebugLib
+ FILE_GUID = 7a1efb58-18bb-483e-991d-42817a062136
+ MODULE_TYPE = BASE
+ LIBRARY_CLASS = DebugLib
+[Sources]
+ Debug.c
+[Packages]
+ MdePkg/MdePkg.dec
+[LibraryClasses]
+ PrintLib

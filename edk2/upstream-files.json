@@ -1,0 +1,12 @@
+{
+  "BaseTools/Source/Python/Common/DataType.py": "212ff2851415071ed0ef973592b4b9fbf4175d6b1b932ec0775c7930506c3c92",
+  "MdePkg/MdePkg.dec": "e5cdca7ea9ae24655ba67feaa26d45b21978e1eb2e3613da2ddb49c94ef6c34c",
+  "MdePkg/Include/Uefi/UefiBaseType.h": "3849c0033d272b7eb54042e84063145a89e3394a1e3da912db7dc27c8214e180",
+  "MdePkg/Include/Uefi/UefiSpec.h": "b9ae7c3067e372690edef10299288007773496b810982bc5fcf81873dd651325",
+  "MdePkg/Include/Library/BaseLib.h": "d6c977ab388cf58f5060987ef4d58e0fa48ed660c462e4f6bc9573b69a8a960f",
+  "MdePkg/Include/IndustryStandard/PeImage.h": "7ce61807309f280923b7465063b281584c95b3767eff64689f39b32eff957a5b",
+  "MdePkg/Library/BaseLib/BaseLib.inf": "6b6d697b62b7f45e3affd73443778352890babfe6ca1fdf85d395409136be19b",
+  "MdePkg/Library/BasePeCoffLib/PeCoffLoaderEx.c": "b82d6ba3187bae8fcceebc1202190a4680bac77a3c4ba078f5fb03a58f14dfd2",
+  "MdePkg/Library/BasePeCoffLib/BasePeCoffLib.inf": "ab7cea58ed53827918cb03643f9e02a2ede29cbe22a3d9ea8674bb763b2b1539",
+  "MdePkg/Include/Protocol/DebugSupport.h": "8fdce9007706d3d95c9e16163b49a9ab46bdbecd66e0a31f6598f63f902fb1f2"
+}

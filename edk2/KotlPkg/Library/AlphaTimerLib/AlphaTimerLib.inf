@@ -1,0 +1,12 @@
+[Defines]
+ INF_VERSION = 0x0001001B
+ BASE_NAME = AlphaTimerLib
+ FILE_GUID = 5ed9db47-5632-437f-9d48-a3c76c740b3e
+ MODULE_TYPE = BASE
+ LIBRARY_CLASS = TimerLib
+[Sources]
+ Timer.c
+[Packages]
+ MdePkg/MdePkg.dec
+[LibraryClasses]
+ BaseLib

@@ -1,0 +1,11 @@
+[Defines]
+ INF_VERSION = 0x0001001B
+ BASE_NAME = LegacyPlatformLib
+ FILE_GUID = e62182be-733f-4dbd-bbd4-10028628bf96
+ MODULE_TYPE = BASE
+ LIBRARY_CLASS = LegacyPlatformLib
+[Packages]
+ MdePkg/MdePkg.dec
+ KotlPkg/KotlPkg.dec
+[Binaries.ALPHA64]
+ LIB|LegacyPlatform.lib|*

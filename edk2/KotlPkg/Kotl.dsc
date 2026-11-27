@@ -1,0 +1,12 @@
+[Defines]
+  PLATFORM_NAME = KotlAlpha
+  PLATFORM_GUID = 59ca62cc-adc4-45a5-9320-5e9b876277af
+  PLATFORM_VERSION = 0.1
+  DSC_SPECIFICATION = 0x0001001B
+  OUTPUT_DIRECTORY = Build/KotlAlpha
+  SUPPORTED_ARCHITECTURES = ALPHA64
+  BUILD_TARGETS = DEBUG|RELEASE
+  SKUID_IDENTIFIER = DEFAULT
+[Components.ALPHA64]
+  KotlPkg/Application/AlphaSmoke/AlphaSmoke.inf
+  KotlPkg/Application/RuntimeSmoke/RuntimeSmoke.inf

@@ -1,0 +1,13 @@
+[Defines]
+  DEC_SPECIFICATION = 0x0001001B
+  PACKAGE_NAME = KotlPkg
+  PACKAGE_GUID = 7ad7d940-f78a-4be0-a0ce-9154178bc778
+  PACKAGE_VERSION = 0.1
+[Includes]
+  Include
+
+[Guids]
+ gKotlPlatformHobGuid = {0xf12824ba,0x97ea,0x4a4e,{0xbc,0x59,0x11,0x80,0xde,0x42,0x89,0x71}}
+
+[LibraryClasses]
+ LegacyPlatformLib|Include/Library/LegacyPlatformLib.h

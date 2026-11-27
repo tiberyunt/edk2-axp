@@ -1,0 +1,10 @@
+[Defines]
+ INF_VERSION = 0x0001001B
+ BASE_NAME = AlphaCacheLib
+ FILE_GUID = 7d640d9b-fadb-4d29-a083-52ebeb53a11c
+ MODULE_TYPE = BASE
+ LIBRARY_CLASS = CacheMaintenanceLib
+[Sources]
+ Cache.c
+[Packages]
+ MdePkg/MdePkg.dec

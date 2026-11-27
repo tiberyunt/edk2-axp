@@ -1,0 +1,13 @@
+[Defines]
+  INF_VERSION = 0x0001001B
+  BASE_NAME = RuntimeSmoke
+  FILE_GUID = ad86717e-c352-4cc3-9c60-6251de28e838
+  MODULE_TYPE = UEFI_APPLICATION
+  VERSION_STRING = 0.1
+  ENTRY_POINT = UefiMain
+[Sources.ALPHA64]
+  RuntimeSmoke.c
+  Entry.S
+[Packages]
+  MdePkg/MdePkg.dec
+  KotlPkg/KotlPkg.dec

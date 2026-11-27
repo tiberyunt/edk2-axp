@@ -1,0 +1,21 @@
+[Defines]
+ INF_VERSION = 0x0001001B
+ BASE_NAME = KotlSec
+ FILE_GUID = 96a642a1-ac01-44df-85ce-fcf83aa98c1a
+ MODULE_TYPE = SEC
+ ENTRY_POINT = SecMain
+[Sources]
+ Sec.c
+ SecEntry.S
+ DxeBlob.S
+[Packages]
+ MdePkg/MdePkg.dec
+ KotlPkg/KotlPkg.dec
+[LibraryClasses]
+ BaseLib
+ BaseMemoryLib
+ DebugLib
+ PeCoffLib
+[Guids]
+ gEfiHobMemoryAllocModuleGuid
+ gKotlPlatformHobGuid

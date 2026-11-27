@@ -1,0 +1,14 @@
+[Defines]
+ INF_VERSION = 0x0001001B
+ BASE_NAME = AlphaExceptionLib
+ FILE_GUID = 2d833b61-cb1e-4d22-91fb-087530b45d34
+ MODULE_TYPE = BASE
+ LIBRARY_CLASS = CpuExceptionHandlerLib
+[Sources]
+ ExceptionLib.c
+ Exception.S
+[Packages]
+ MdePkg/MdePkg.dec
+ MdeModulePkg/MdeModulePkg.dec
+[LibraryClasses]
+ DebugLib
