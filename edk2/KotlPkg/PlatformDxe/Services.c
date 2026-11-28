@@ -24,32 +24,37 @@
 #include <Library/UefiRuntimeServicesTableLib.h>
 static EFI_TIMER_NOTIFY TickNotify;
 static UINT64 TickPeriod,LastTick;
-static EFI_CPU_INTERRUPT_HANDLER Handlers[64];
+
 static UINT64 RtcBase;
-extern VOID KotlIrqEntry(VOID);
+
 static UINT64 Counter(VOID){UINT64 value=*(volatile UINT64*)0x04000000;MemoryFence();return value;}
 static EFI_STATUS EFIAPI CpuFlush(EFI_CPU_ARCH_PROTOCOL *This,EFI_PHYSICAL_ADDRESS Address,UINT64 Length,EFI_CPU_FLUSH_TYPE Type){(void)This;(void)Address;(void)Length;if(Type>=EfiCpuMaxFlushType)return EFI_INVALID_PARAMETER;MemoryFence();return EFI_SUCCESS;}
 static EFI_STATUS EFIAPI CpuEnable(EFI_CPU_ARCH_PROTOCOL *This){(void)This;EnableInterrupts();return EFI_SUCCESS;}
 static EFI_STATUS EFIAPI CpuDisable(EFI_CPU_ARCH_PROTOCOL *This){(void)This;DisableInterrupts();return EFI_SUCCESS;}
 static EFI_STATUS EFIAPI CpuState(EFI_CPU_ARCH_PROTOCOL *This,BOOLEAN *State){(void)This;if(!State)return EFI_INVALID_PARAMETER;*State=GetInterruptState();return EFI_SUCCESS;}
 static EFI_STATUS EFIAPI CpuInit(EFI_CPU_ARCH_PROTOCOL *This,EFI_CPU_INIT_TYPE Type){(void)This;(void)Type;return EFI_UNSUPPORTED;}
-static EFI_STATUS EFIAPI CpuRegister(EFI_CPU_ARCH_PROTOCOL *This,EFI_EXCEPTION_TYPE Type,EFI_CPU_INTERRUPT_HANDLER Handler){(void)This;if(Type<0 || Type>=64)return EFI_UNSUPPORTED;if(Type==2)return Handler?EFI_ALREADY_STARTED:EFI_ACCESS_DENIED;if(Handler&&Handlers[Type])return EFI_ALREADY_STARTED;if(!Handler&&!Handlers[Type])return EFI_INVALID_PARAMETER;Handlers[Type]=Handler;return EFI_SUCCESS;}
+static EFI_STATUS EFIAPI CpuRegister(EFI_CPU_ARCH_PROTOCOL *This,EFI_EXCEPTION_TYPE Type,EFI_CPU_INTERRUPT_HANDLER Handler){(void)This;(void)Type;(void)Handler;return EFI_UNSUPPORTED;}
 static EFI_STATUS EFIAPI CpuTimer(EFI_CPU_ARCH_PROTOCOL *This,UINT32 Index,UINT64 *Value,UINT64 *Period){(void)This;if(Index||!Value)return EFI_INVALID_PARAMETER;*Value=Counter();if(Period)*Period=41666667;return EFI_SUCCESS;}
 static EFI_STATUS EFIAPI CpuAttributes(EFI_CPU_ARCH_PROTOCOL *This,EFI_PHYSICAL_ADDRESS Address,UINT64 Length,UINT64 Attributes){(void)This;if(!Length || Address+Length<Address)return EFI_INVALID_PARAMETER;if(Attributes&~(EFI_MEMORY_UC|EFI_MEMORY_WB|EFI_MEMORY_RUNTIME))return EFI_UNSUPPORTED;if((Address>=0x100000000ULL && (Attributes&EFI_MEMORY_UC)) || (Address<0x100000000ULL && (Attributes&EFI_MEMORY_WB)))return EFI_UNSUPPORTED;MemoryFence();return EFI_SUCCESS;}
 static EFI_CPU_ARCH_PROTOCOL Cpu={CpuFlush,CpuEnable,CpuDisable,CpuState,CpuInit,CpuRegister,CpuTimer,CpuAttributes,1,1};
 static EFI_STATUS EFIAPI TimerRegister(EFI_TIMER_ARCH_PROTOCOL *This,EFI_TIMER_NOTIFY Handler){(void)This;if(Handler&&TickNotify)return EFI_ALREADY_STARTED;if(!Handler&&!TickNotify)return EFI_INVALID_PARAMETER;TickNotify=Handler;return EFI_SUCCESS;}
-static EFI_STATUS EFIAPI TimerPeriod(EFI_TIMER_ARCH_PROTOCOL *This,UINT64 Period){(void)This;if(Period>MAX_UINT64/24)return EFI_INVALID_PARAMETER;BOOLEAN Old=SaveAndDisableInterrupts();TickPeriod=Period;LastTick=Counter();*(volatile UINT64*)0x04000100=Period?LastTick+(Period*24+9)/10:MAX_UINT64;*(volatile UINT64*)0x03010200=Period?(1ULL<<2):0;MemoryFence();SetInterruptState(Old);return EFI_SUCCESS;}
+static EFI_STATUS EFIAPI TimerPeriod(EFI_TIMER_ARCH_PROTOCOL *This,UINT64 Period)
+{
+ (void)This;if(Period>MAX_UINT64/24)return EFI_INVALID_PARAMETER;
+ BOOLEAN Old=SaveAndDisableInterrupts();TickPeriod=Period;LastTick=Counter();
+ *(volatile UINT64*)0x04000100=MAX_UINT64;MemoryFence();SetInterruptState(Old);return EFI_SUCCESS;
+}
 static EFI_STATUS EFIAPI TimerGet(EFI_TIMER_ARCH_PROTOCOL *This,UINT64 *Period){(void)This;if(!Period)return EFI_INVALID_PARAMETER;*Period=TickPeriod;return EFI_SUCCESS;}
 static EFI_STATUS EFIAPI TimerSoft(EFI_TIMER_ARCH_PROTOCOL *This){(void)This;EFI_TPL Old=gBS->RaiseTPL(TPL_HIGH_LEVEL);if(TickNotify)TickNotify(TickPeriod);gBS->RestoreTPL(Old);return EFI_SUCCESS;}
 static EFI_TIMER_ARCH_PROTOCOL Timer={TimerRegister,TimerPeriod,TimerGet,TimerSoft};
-VOID KotlIrqDispatch(UINT64 *Registers)
+static VOID EFIAPI PollTimer(VOID)
 {
- register UINT64 Cause __asm__("$1");__asm__ volatile(".long 0x64200003":"=r"(Cause));
- if(!(Cause>>63)){DEBUG((DEBUG_ERROR,"Kotl K trap %Lx\n",Cause));ASSERT(FALSE);}
- UINT32 Source=*(volatile UINT32*)0x03010000;
- if(Source==2){UINT64 Now=Counter(),Elapsed=Now-LastTick;LastTick=Now;*(volatile UINT64*)0x04000100=TickPeriod?Now+(TickPeriod*24+9)/10:MAX_UINT64;MemoryFence();EFI_TPL Old=gBS->RaiseTPL(TPL_HIGH_LEVEL);if(TickNotify)TickNotify((Elapsed/24)*10+(Elapsed%24)*10/24);gBS->RestoreTPL(Old);}
- else if(Source<64 && Handlers[Source]){EFI_SYSTEM_CONTEXT Context;ZeroMem(&Context,sizeof Context);Context.SystemContextAlpha64=(EFI_SYSTEM_CONTEXT_ALPHA64*)Registers;Handlers[Source](Source,Context);}
- else {DEBUG((DEBUG_ERROR,"Unhandled KAIA source %u\n",Source));ASSERT(FALSE);}
+ UINT64 Now=Counter(),Elapsed=Now-LastTick;
+ if(!TickPeriod || !TickNotify || Elapsed<(TickPeriod*24+9)/10)return;
+ LastTick=Now;
+ EFI_TPL Old=gBS->RaiseTPL(TPL_HIGH_LEVEL);
+ TickNotify((Elapsed/24)*10+(Elapsed%24)*10/24);
+ gBS->RestoreTPL(Old);
 }
 static EFI_SIMPLE_TEXT_OUTPUT_MODE TextMode={1,0,7,0,0,TRUE};
 static EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL TextOut;
@@ -89,7 +94,17 @@ static EFI_STATUS EFIAPI SetWakeup(BOOLEAN Enable,EFI_TIME *Time){(void)Enable;(
 static VOID EFIAPI Reset(EFI_RESET_TYPE Type,EFI_STATUS Status,UINTN Bytes,VOID *Data){(void)Status;(void)Bytes;(void)Data;DisableInterrupts();KotlLegacyReset(Type);for(;;){}}
 static EFI_STATUS EFIAPI UpdateCapsule(EFI_CAPSULE_HEADER **Caps,UINTN Count,EFI_PHYSICAL_ADDRESS List){(void)Caps;(void)Count;(void)List;return EFI_UNSUPPORTED;}
 static EFI_STATUS EFIAPI QueryCapsule(EFI_CAPSULE_HEADER **Caps,UINTN Count,UINT64 *Maximum,EFI_RESET_TYPE *Type){(void)Caps;(void)Count;(void)Maximum;(void)Type;return EFI_UNSUPPORTED;}
-static VOID EFIAPI ExitNotify(EFI_EVENT Event,VOID *Context){(void)Event;(void)Context;TimerPeriod(&Timer,0);DisableInterrupts();KotlLegacyExit();}
+static VOID EFIAPI ExitNotify(EFI_EVENT Event,VOID *Context){(void)Event;(void)Context;*(volatile UINT64*)0x01007018=1;*(volatile UINT64*)0x01007008=0;TimerPeriod(&Timer,0);DisableInterrupts();KotlLegacyExit();}
+static EFI_SET_VIRTUAL_ADDRESS_MAP CoreVirtualMap;
+static EFI_STATUS EFIAPI PhysicalVirtualMap(UINTN Bytes,UINTN Stride,UINT32 Version,EFI_MEMORY_DESCRIPTOR *Map)
+{
+ if(!Map || Stride<sizeof(*Map) || Bytes%Stride || Version!=EFI_MEMORY_DESCRIPTOR_VERSION)return EFI_INVALID_PARAMETER;
+ for(UINTN Off=0;Off<Bytes;Off+=Stride) {
+  EFI_MEMORY_DESCRIPTOR *d=(VOID*)((UINT8*)Map+Off);
+  if((d->Attribute&EFI_MEMORY_RUNTIME) && d->VirtualStart!=d->PhysicalStart)return EFI_UNSUPPORTED;
+ }
+ return CoreVirtualMap(Bytes,Stride,Version,Map);
+}
 static VOID EFIAPI VirtualNotify(EFI_EVENT Event,VOID *Context){(void)Event;(void)Context;gRT->ConvertPointer(0,(VOID**)&RtcBase);KotlLegacyVirtualize(gRT->ConvertPointer);}
 static VOID EFIAPI BdsEntry(EFI_BDS_ARCH_PROTOCOL *This){(void)This;DEBUG((DEBUG_INFO,"PASS: EDK II DXE architectural protocols available; entering BDS\n"));KotlLegacyBoot();ASSERT(FALSE);}
 static EFI_BDS_ARCH_PROTOCOL Bds={BdsEntry};
@@ -101,13 +116,17 @@ VOID KotlInstallServices(EFI_HANDLE Image,EFI_SYSTEM_TABLE *Table)
  Status=gBS->CreateEvent(EVT_NOTIFY_WAIT,TPL_CALLBACK,KeyWait,NULL,&Input.WaitForKey);ASSERT_EFI_ERROR(Status);
  KotlLegacyInitialize(Image,Table,Info);
  Status=gBS->InstallConfigurationTable(&gFdtTableGuid,(VOID*)(UINTN)Info->Dtb);ASSERT_EFI_ERROR(Status);
- register UINT64 Vector __asm__("$1")=(UINTN)KotlIrqEntry;__asm__ volatile(".long 0x74010001"::"r"(Vector):"memory");
+
  Table->RuntimeServices->GetTime=GetTime;Table->RuntimeServices->SetTime=SetTime;Table->RuntimeServices->GetWakeupTime=GetWakeup;Table->RuntimeServices->SetWakeupTime=SetWakeup;Table->RuntimeServices->ResetSystem=Reset;Table->RuntimeServices->UpdateCapsule=UpdateCapsule;Table->RuntimeServices->QueryCapsuleCapabilities=QueryCapsule;
  EFI_HANDLE Arch=NULL;
  Status=gBS->InstallMultipleProtocolInterfaces(&Arch,&gEfiCpuArchProtocolGuid,&Cpu,&gEfiTimerArchProtocolGuid,&Timer,&gEfiSecurityArchProtocolGuid,&Security,&gEfiSecurity2ArchProtocolGuid,&Security2,&gEfiBdsArchProtocolGuid,&Bds,&gEfiVariableArchProtocolGuid,NULL,&gEfiVariableWriteArchProtocolGuid,NULL,&gEfiResetArchProtocolGuid,NULL,&gEfiRealTimeClockArchProtocolGuid,NULL,&gEfiCapsuleArchProtocolGuid,NULL,NULL);ASSERT_EFI_ERROR(Status);
  Status=gDS->AddMemorySpace(EfiGcdMemoryTypeMemoryMappedIo,Info->Syscon,0x20000,EFI_MEMORY_UC|EFI_MEMORY_RUNTIME);ASSERT_EFI_ERROR(Status);
  Status=gDS->SetMemorySpaceAttributes(Info->Syscon,0x20000,EFI_MEMORY_UC|EFI_MEMORY_RUNTIME);ASSERT_EFI_ERROR(Status);
  EFI_EVENT Event;Status=gBS->CreateEventEx(EVT_NOTIFY_SIGNAL,TPL_NOTIFY,ExitNotify,NULL,&gEfiEventExitBootServicesGuid,&Event);ASSERT_EFI_ERROR(Status);Status=gBS->CreateEventEx(EVT_NOTIFY_SIGNAL,TPL_NOTIFY,VirtualNotify,NULL,&gEfiEventVirtualAddressChangeGuid,&Event);ASSERT_EFI_ERROR(Status);
+ CoreVirtualMap=gRT->SetVirtualAddressMap;gRT->SetVirtualAddressMap=PhysicalVirtualMap;
+ gRT->Hdr.CRC32=0;Status=gBS->CalculateCrc32(gRT,gRT->Hdr.HeaderSize,&gRT->Hdr.CRC32);ASSERT_EFI_ERROR(Status);
  Status=TimerPeriod(&Timer,100000);ASSERT_EFI_ERROR(Status);
- DEBUG((DEBUG_INFO,"Kotl EDK II native CPU, IRQ timer, RTC, variable, reset and console drivers installed\n"));
+ *(volatile UINT64*)0x01007008=(UINTN)PollTimer;
+ EnableInterrupts();
+ DEBUG((DEBUG_INFO,"Kotl EDK II F-mode CPU, cooperative timer, RTC, variable, reset and console drivers installed\n"));
 }

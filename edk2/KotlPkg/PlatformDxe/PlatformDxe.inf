@@ -7,7 +7,6 @@
 [Sources]
  Platform.c
  Services.c
- Irq.S
 [Packages]
  MdePkg/MdePkg.dec
  MdeModulePkg/MdeModulePkg.dec

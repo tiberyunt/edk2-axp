@@ -60,7 +60,7 @@ qemu-kotl:
 kotl-efi:
 	$(MAKE) -C firmware/kotl
 run-kotl-efi: qemu-kotl kotl-efi
-	build/qemu-kotl/qemu-system-alpha -M kotl-ev9,settings-file=$(KOTL_SETTINGS),variables-file=$(KOTL_VARIABLES) -m 128M -smp 8,sockets=1,cores=4,threads=2 -nographic -nic none -bios build/kotl-efi/kotl-efi-flash.bin -drive if=none,id=boot,format=raw,file=build/kotl-efi/esp.img,snapshot=on -device nvme,drive=boot,serial=KOTLBOOT
+	build/qemu-kotl/qemu-system-alpha -M kotl-ev9,part=z1-lite,settings-file=$(KOTL_SETTINGS),variables-file=$(KOTL_VARIABLES) -m 128M -smp 8,sockets=1,cores=4,threads=2 -nographic -nic none -bios build/kotl-efi/kotl-efi-flash.bin -drive if=none,id=boot,format=raw,file=build/kotl-efi/esp.img,snapshot=on -device nvme,drive=boot,serial=KOTLBOOT
 shell-kotl-efi: qemu-kotl kotl-efi
 	build/qemu-kotl/qemu-system-alpha -M kotl-ev9,firmware-args=shell,settings-file=$(KOTL_SETTINGS),variables-file=$(KOTL_VARIABLES) -m 128M -nographic -nic none -bios build/kotl-efi/kotl-efi-flash.bin -drive if=none,id=boot,format=raw,file=build/kotl-efi/esp.img,snapshot=on -device nvme,drive=boot,serial=KOTLBOOT
 test-kotl-efi: qemu-kotl kotl-efi
@@ -75,7 +75,7 @@ KOTL_DISPLAY_DEVICE = bochs-display,addr=2,vgamem=32M,refresh_rate=50000,xres=$(
 KOTL_SETTINGS ?= build/kotl-efi/settings.bin
 KOTL_VARIABLES ?= build/kotl-efi/variables.bin
 run-kotl-efi-display: qemu-kotl kotl-efi
-	build/qemu-kotl/qemu-system-alpha -M kotl-ev9,settings-file=$(KOTL_SETTINGS),variables-file=$(KOTL_VARIABLES) -m 128M -smp 8,sockets=1,cores=4,threads=2 -display $(DISPLAY_BACKEND) -serial stdio -monitor none -nic none -bios build/kotl-efi/kotl-efi-flash.bin -device $(KOTL_DISPLAY_DEVICE) -drive if=none,id=boot,format=raw,file=build/kotl-efi/esp.img,snapshot=on -device nvme,drive=boot,serial=KOTLBOOT,addr=1
+	build/qemu-kotl/qemu-system-alpha -M kotl-ev9,part=z1-lite,settings-file=$(KOTL_SETTINGS),variables-file=$(KOTL_VARIABLES) -m 128M -smp 8,sockets=1,cores=4,threads=2 -display $(DISPLAY_BACKEND) -serial stdio -monitor none -nic none -bios build/kotl-efi/kotl-efi-flash.bin -device $(KOTL_DISPLAY_DEVICE) -drive if=none,id=boot,format=raw,file=build/kotl-efi/esp.img,snapshot=on -device nvme,drive=boot,serial=KOTLBOOT,addr=1
 test-kotl-ui: qemu-kotl kotl-efi
 	$(PYTHON) -u tests/kotl_ui.py
 
@@ -195,16 +195,16 @@ os-sources:
 grub: os-sources
 	$(MAKE) -C grub MODE=native
 	$(MAKE) -C grub MODE=clipper
-grub-native-disk: grub
+grub-native-disk: grub-native
 	$(PYTHON) scripts/build-if-changed.py --output build/grub-native/esp.img --input build/grub-native/GRUBAXP64.EFI --input grub/config/native.cfg --input scripts/make-grub-disk.py --input scripts/make-esp.py -- $(PYTHON) scripts/make-grub-disk.py --mode native
 linux-clipper:
 	./scripts/build-linux.sh
 grub-linux-disk: grub linux-clipper
 	$(PYTHON) scripts/make-grub-disk.py --mode clipper
 run-grub-native: qemu-kotl kotl-efi grub-native-disk
-	build/qemu-kotl/qemu-system-alpha -M kotl-ev9,settings-file=$(KOTL_SETTINGS),variables-file=$(KOTL_VARIABLES) -m 128M -nographic -nic none -bios build/kotl-efi/kotl-efi-flash.bin -drive if=none,id=boot,format=raw,file=build/grub-native/esp.img,snapshot=on -device nvme,drive=boot,serial=GRUBBOOT,addr=1
+	build/qemu-kotl/qemu-system-alpha -M kotl-ev9,part=z1-lite,settings-file=$(KOTL_SETTINGS),variables-file=$(KOTL_VARIABLES) -m 128M -nographic -nic none -bios build/kotl-efi/kotl-efi-flash.bin -drive if=none,id=boot,format=raw,file=build/grub-native/esp.img,snapshot=on -device nvme,drive=boot,serial=GRUBBOOT,addr=1
 run-grub-native-display: qemu-kotl kotl-efi grub-native-disk
-	build/qemu-kotl/qemu-system-alpha -M kotl-ev9,settings-file=$(KOTL_SETTINGS),variables-file=$(KOTL_VARIABLES) -m 128M -display $(DISPLAY_BACKEND) -serial stdio -monitor none -nic none -bios build/kotl-efi/kotl-efi-flash.bin -device $(KOTL_DISPLAY_DEVICE) -drive if=none,id=boot,format=raw,file=build/grub-native/esp.img,snapshot=on -device nvme,drive=boot,serial=GRUBBOOT,addr=1
+	build/qemu-kotl/qemu-system-alpha -M kotl-ev9,part=z1-lite,settings-file=$(KOTL_SETTINGS),variables-file=$(KOTL_VARIABLES) -m 128M -display $(DISPLAY_BACKEND) -serial stdio -monitor none -nic none -bios build/kotl-efi/kotl-efi-flash.bin -device $(KOTL_DISPLAY_DEVICE) -drive if=none,id=boot,format=raw,file=build/grub-native/esp.img,snapshot=on -device nvme,drive=boot,serial=GRUBBOOT,addr=1
 run-grub-linux: qemu-kotl all grub-linux-disk
 	build/qemu-kotl/qemu-system-alpha -M clipper -cpu ev67 -m 256M -nographic -nic none -kernel build/alpha-efi.elf -append disk -drive if=ide,index=0,format=raw,file=build/grub-clipper/linux.img,snapshot=on
 run-grub-linux-display: qemu-kotl all grub-linux-disk
@@ -233,16 +233,28 @@ test-boot-options-ui: qemu-kotl kotl-efi
 
 .PHONY: edk2-firmware run-edk2 run-edk2-display test-edk2-firmware
 edk2-firmware:
-	$(PYTHON) scripts/build-if-changed.py --output build/edk2/sec.bin --input edk2 --input firmware --input include --input scripts/prepare-edk2.py --input scripts/build-edk2-legacy.py --input scripts/make-edk2-fv.py --input scripts/build-edk2.sh -- ./scripts/build-edk2.sh firmware
+	$(PYTHON) scripts/build-if-changed.py --output build/edk2/sec.bin --input edk2 --input firmware --input include --input scripts/prepare-edk2.py --input scripts/build-edk2-legacy.py --input scripts/make-resident-pal.py --input scripts/make-edk2-fv.py --input scripts/build-edk2.sh -- ./scripts/build-edk2.sh firmware
 	$(MAKE) -C edk2
 run-edk2: qemu-kotl edk2-firmware grub-native-disk
-	build/qemu-kotl/qemu-system-alpha -M kotl-ev9,settings-file=build/edk2/settings.bin,variables-file=build/edk2/variables.bin -m 128M -nographic -nic none -bios build/edk2-flash/kotl-edk2-flash.bin -drive if=none,id=boot,format=raw,file=build/grub-native/esp.img,snapshot=on -device nvme,drive=boot,serial=EDKBOOT,addr=1
+	build/qemu-kotl/qemu-system-alpha -M kotl-ev9,part=21564,settings-file=build/edk2/settings.bin,variables-file=build/edk2/variables.bin -m 128M -nographic -nic none -bios build/edk2-flash/kotl-edk2-flash.bin -drive if=none,id=boot,format=raw,file=build/grub-native/esp.img,snapshot=on -device nvme,drive=boot,serial=EDKBOOT,addr=1
 run-edk2-display: qemu-kotl edk2-firmware grub-native-disk
-	build/qemu-kotl/qemu-system-alpha -M kotl-ev9,settings-file=build/edk2/settings.bin,variables-file=build/edk2/variables.bin -m 128M -display $(DISPLAY_BACKEND) -serial stdio -monitor none -nic none -bios build/edk2-flash/kotl-edk2-flash.bin -device $(KOTL_DISPLAY_DEVICE) -drive if=none,id=boot,format=raw,file=build/grub-native/esp.img,snapshot=on -device nvme,drive=boot,serial=EDKBOOT,addr=1
-test-edk2-firmware: qemu-kotl edk2-firmware edk2-app grub kotl-efi
+	build/qemu-kotl/qemu-system-alpha -M kotl-ev9,part=21564,settings-file=build/edk2/settings.bin,variables-file=build/edk2/variables.bin -m 128M -display $(DISPLAY_BACKEND) -serial stdio -monitor none -nic none -bios build/edk2-flash/kotl-edk2-flash.bin -device $(KOTL_DISPLAY_DEVICE) -drive if=none,id=boot,format=raw,file=build/grub-native/esp.img,snapshot=on -device nvme,drive=boot,serial=EDKBOOT,addr=1
+test-edk2-firmware: qemu-kotl edk2-firmware edk2-app grub-native kotl-efi
 	$(MAKE) -C firmware/kotl boot-option-apps
 	$(PYTHON) -u tests/edk2_firmware.py
 
 .PHONY: test-edk2-ui
 test-edk2-ui: qemu-kotl edk2-firmware edk2-app
 	$(PYTHON) -u tests/edk2_ui.py
+
+.PHONY: grub-native test-edk2-pal run-edk2-pal
+grub-native:
+	sh scripts/fetch-grub.sh
+	$(MAKE) -C grub MODE=native
+test-edk2-pal: qemu-kotl edk2-firmware
+	$(MAKE) -C firmware/kotl pal-test-apps
+	$(PYTHON) -u tests/edk2_pal.py
+EDK2_PAL_MODEL ?= pal-4k
+run-edk2-pal: qemu-kotl edk2-firmware
+	$(MAKE) -C firmware/kotl pal-test-disks
+	build/qemu-kotl/qemu-system-alpha -M kotl-ev9,part=21564 -m 128M -smp 4,sockets=1,cores=4,threads=1 -nographic -nic none -bios build/edk2-flash/kotl-edk2-flash.bin -drive if=none,id=boot,format=raw,file=build/kotl-efi/pal-$(EDK2_PAL_MODEL)-esp.img,snapshot=on -device nvme,drive=boot,serial=EDKPAL,addr=1

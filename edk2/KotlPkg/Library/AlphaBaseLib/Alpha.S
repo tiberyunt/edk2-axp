@@ -37,13 +37,16 @@ InternalLongJump:
 .globl AlphaReadStatus
 .ent AlphaReadStatus
 AlphaReadStatus:
- .long 0x64000000
+ ldah $1,0x100($31)
+ ldq $0,0x7000($1)
  ret $31,($26),1
 .end AlphaReadStatus
 .globl AlphaWriteStatus
 .ent AlphaWriteStatus
 AlphaWriteStatus:
- .long 0x74100000
+ ldah $1,0x100($31)
+ stq $16,0x7000($1)
+ mb
  ret $31,($26),1
 .end AlphaWriteStatus
 .globl InternalSwitchStack

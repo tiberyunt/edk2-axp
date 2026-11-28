@@ -1,79 +1,122 @@
-# EDK II ALPHA64 firmware
+# EDK II ALPHA64 migration to physical F mode
 
-The native EV9 flash image runs upstream EDK II DXE Core, its protocol/event/page
-and pool services, PE/COFF loader, firmware-volume dispatcher, RuntimeDxe,
-Metronome, WatchdogTimer and MonotonicCounterRuntimeDxe. A Kotl SEC entry builds PI
-HOBs and loads DXE Core; the platform driver supplies CPU, timer, RTC, variables,
-reset, serial console and BDS. Existing MIT hardware libraries supply NVMe, FAT32,
-GPT device paths, GOP and F10/F12 setup. The standalone firmware allocator, event
-engine and image loader are not linked into this image.
+The image uses real upstream DXE Core and RuntimeDxe, not the standalone EFI
+allocator/event/image implementation. SEC validates a 152-byte platform-info
+ABI, constructs PI HOBs and loads DXE Core at RAM+16 MiB. Stage one copies SEC
+to RAM+2 MiB and calls it at F. FMODEL stays zero until a loader completes a
+prepared PAL transfer. F translation is always off. CPU HOB physical width is
+44 bits, matching current EV9 parts.
 
-From the repository root:
+## Platform interface
+
+The shared hardware snapshot now uses revised F privileged registers, direct
+retained KSI and v2 IOMMU contexts (32 bytes/RID). Native 16 KiB IOMMU tables
+have three levels; only six private NVMe DMA pages are mapped. NVMe remains
+polled/read-only, and ExitBootServices removes bus mastering and translations.
+GOP, GPT/FAT32, device paths, boot variables and F10/F12 use the shared hardware
+library bridged to actual DXE services. A source-buffer boot image is loaded,
+relocated and started by the upstream PE/COFF loader and DXE Core.
+
+The platform information extends the old 128-byte prefix with KSI entry,
+hart count and threads/core. Its fixed stage-one copy starts at 0x01000000;
+KSI field +128 points to the physical F service. Assembly adapters preserve GP
+and translate the Alpha C aggregate-return ABI to R0=value/R1=error.
+
+## Events and timer dispatch
+
+F masks ordinary interrupts, so the old K IRQ vector/ERET path was removed.
+BaseLib maintains logical interrupt/TPL state in a reserved SRAM control block
+at 0x01007000. EnableInterrupts and CpuPause poll a driver callback, with a shared
+reentrancy guard. The callback checks the 24 MHz timer and supplies elapsed
+100 ns units to the upstream timer notification handler at TPL_HIGH_LEVEL.
+Core WaitForEvent/TPL loops and delay routines provide polling safe points.
+This is cooperative delivery, not hardware IRQ preemption. No K-mode excursion
+is used to emulate F-mode UEFI.
+
+Stage one clears the control block on every reset. ExitBootServices stops polling
+and clears the callback before runtime-only execution. CPU hardware interrupt
+handler registration returns unsupported. Synchronous F failures retain the
+stage-one vector; IMB is completed safely there, while cache-library instruction
+synchronization uses EV9 ICSYNC directly. Faults are not redirected through an
+obsolete kernel trap vector.
+
+## Runtime services and retained arena
+
+RTC, reset and bounded variables remain runtime services. RuntimeDxe still
+performs its actual virtual-address-change processing, but a platform guard
+accepts only identity mappings. A non-identity map returns EFI_UNSUPPORTED
+without relocation or callbacks. Identity conversion preserves physical F
+pointers and the caller stack. The runtime smoke test checks both rejection
+and a successful identity transition; it no longer enables page tables at F.
+A future PAL broker is required for OS virtual-address runtime calls.
+
+Before BDS loads applications, the platform reserves the free pages in the top
+16 MiB of RAM. Four KiB BootServicesData backing allocations avoid accidental
+rounding across adjacent 16 KiB runtime allocations. The exported GetMemoryMap
+reports non-runtime pages in this tail arena as reserved; real runtime entries
+retain their attributes. Loader/page allocations cannot consume that reserved
+backing. Actual runtime images are validated to fit in the arena, including
+modules dispatched after PlatformDxe. A later runtime allocation outside it
+makes PAL Activate fail before selection is locked.
+
+The retained PAL entry additionally programs an F-only PMA for the arena.
+SEC/private metadata/PAL code, scratch and Info remain protected separately.
+The companion QEMU IOMMU excludes every explicit F-only region except its broad
+bootstrap RAM descriptor, so an OS-owned DMA context cannot expose firmware.
+The PAL memory map also reports this upper retained arena.
+
+## PAL protocol
+
+The shared experimental EFI_KOTL_PAL_PROTOCOL offers GetInfo, Stage and Activate.
+Only the trusted resident QEMU-derived Kotl image is supported; Stage explicitly
+returns unsupported. Activate prepares fixed code/data/Info, copies the supplied
+kernel descriptor, validates runtime placement, then locks a pending model.
+It leaves FMODEL=0 and returns a stable physical Enter/context pair.
+
+Early Enter and stale memory-map keys cannot activate PAL. After successful
+ExitBootServices, Enter validates the complete Info/context CRC and resident
+code copy, masks devices, installs PMAs, commits FMODEL=1/2 and enters PAL reset
+with the PPI register state. PAL configures the kernel regime and enters K with
+XRET. Invalid post-exit context is fail-stop. No allocation or Boot Services call
+occurs in final transfer. The frozen DTB layout records resident/pending/active
+state without resizing during transfer.
+
+The image is a firmware/UEFI personality subset, not full OSF/1. Exception frames,
+PCB/context switching, user/syscall return, HWRPB/SRM, secondary scheduling and
+Linux remain work. QEMU PALcode sources and hashes are retained for provenance;
+the adapted GPL sources compile into this image. External signatures/Db/Dbx,
+SVN persistence and TPM measurement are not implemented.
+
+## Build and test
 
 ```sh
-make edk2-firmware          # build SEC, DXE modules, PI volume and flash
-make run-edk2              # serial console, native GRUB ESP
-make run-edk2-display      # Bochs GOP display, F10 setup / F12 boot menu
-make test-edk2-firmware     # real DXE, GRUB, boot variables and runtime handoff
-make test-edk2-ui           # graphical F10/F12 integration checks
+make edk2-firmware
+make edk2-app
+make test-edk2-firmware
+make test-edk2-ui
+make test-edk2-pal
+make run-edk2-pal EDK2_PAL_MODEL=pal-4k
 ```
 
-The Bochs display shows the centered Kotl logo on black during the startup
-countdown. Press F10 for firmware setup or F12 for the boot menu. The graphical
-run target defaults to 1024×768 and accepts a preferred startup resolution.
+The firmware suite tests DXE, GRUB, RTC/variables, stale EBS keys, identity runtime
+and boot variables. The eight PAL cases cover native 4 KiB/16 KiB and legacy
+full-PAL, SMT exclusion, retained-copy behavior, corrupt context, and protected
+reads of SEC/PAL/runtime image code. GUI tests capture actual black F10/F12 menus,
+the centered logo, and 1080p/1440p/4K framebuffers through QMP.
 
-```sh
-make run-edk2-display KOTL_DISPLAY_WIDTH=1920 KOTL_DISPLAY_HEIGHT=1080
-make run-edk2-display KOTL_DISPLAY_WIDTH=2560 KOTL_DISPLAY_HEIGHT=1440
-make run-edk2-display KOTL_DISPLAY_WIDTH=3840 KOTL_DISPLAY_HEIGHT=2160
-```
+Build inputs are hashed; unchanged run targets reuse SEC, flash, apps and disks.
+The EDK II source and dependencies are pinned and checksummed. Alpha GenFw adapts
+ELF relocations; native GenSec/GenFfs/GenFv build PI volumes using generated DEPEX.
+The original upstream extraction is unchanged. `scripts/prepare-edk2.py` owns
+upstream integration, and `edk2/patches/` records the existing foundation patch.
 
-The run target gives Bochs 32 MiB of video memory for 4K. With 16 MiB, GOP
-advertises modes through 1440p. The framebuffer stays in the mode selected
-by the firmware until an EFI application or OS changes it.
+## Other limits
 
-Flash output: `build/edk2-flash/kotl-edk2-flash.bin`. The run targets keep settings
-and EFI variables in `build/edk2/settings.bin` and `build/edk2/variables.bin`.
-BootOrder, BootNext, BootCurrent and GPT HD/FilePath boot options use the same
-bounded variable backend and boot manager described in `docs/boot-and-handoff.md`.
-Images are loaded and started by the actual DXE Core. The hardware library's boot
-loader supplies a source buffer; general Core LoadImage uses installed filesystem
-and device-path protocols.
+BSP-only integer ABI, direct SEC-to-DXE HOB construction, experimental PE machine
+and EFI filename. No separate PEI, full network/USB stack, capsules, Secure Boot,
+ACPI/SMBIOS or complete PCI/NVMe driver binding. EFI uses 4 KiB allocation units;
+runtime allocations remain 16 KiB in this experimental binding, with image
+section alignment/memory-attributes work still pending. F code/data is not
+protected per ELF/PE section at EFI page granularity. No certification claim.
 
-`make edk2-app` separately runs EDK II AutoGen for the ABI smoke app and the
-handoff test application. `make test-edk2` runs the ABI app on standalone firmware.
-
-Sources are pinned to edk2-stable202608, MipiSysT and Brotli revisions with SHA-256
-checks in `sources.sha256`. `prepare-edk2.py` verifies changed upstream files and
-constructs a separate `build/edk2-source` tree. `patches/0001-alpha64-foundation.patch`
-records the upstream delta; the preparation script applies it programmatically.
-The original extracted source tree remains unchanged. Native GenSec/GenFfs/GenFv
-build the PI volume with the modules' real generated dependency expressions.
-A local GenFw adapter converts Alpha ELF relocations because upstream GenFw does
-not yet provide an Alpha backend.
-
-This is an experimental platform port, with substantial remaining work:
-
-- SEC constructs HOBs directly; a separate PEI phase is not implemented.
-- Integer-only GNU Alpha ABI, BSP boot, proposed PE machine 0x0284 and BOOTAXP64.EFI.
-  Floating-point ABI and public architecture registration remain unresolved.
-- EFI allocations use 4 KiB units, runtime allocations 16 KiB, and the current
-  native hardware mapping uses coarse 32 MiB leaves. Fine-grained protection,
-  W^X and a complete memory-attributes implementation remain to be added.
-- Variables have 32 slots and 1024-byte values. Storage remains polled, read-only
-  FAT32 with one mounted ESP at a time; PCI/NVMe driver binding is not complete.
-- Secure Boot/authenticated variables, capsule updates, networking, USB, ACPI,
-  SMBIOS, RTC alarms, and the legacy interactive monitor are not implemented.
-  Unsupported runtime capsule and alarm operations return EFI_UNSUPPORTED.
-- Native EV9 Linux still needs its architecture port. GRUB runs here; the existing
-  Linux demonstration uses the separate Clipper/PAL compatibility firmware.
-
-The handoff test checks hardware-timer WaitForEvent, RTC validation/read/write,
-persistent variables, stale map-key rejection, ExitBootServices, runtime calls
-before and after SetVirtualAddressMap, and shutdown from a virtual caller stack.
-It removes the physical syscon mapping during virtual RTC/variable calls to check
-that the virtual-address-change callback really converted firmware MMIO pointers.
-The graphics tests exercise keyboard navigation and capture the real GOP display.
-
-The new port files retain their BSD-2-Clause-Patent or MIT notices. Upstream EDK II
-and reused hardware libraries retain their original licenses.
+OpenAI Codex assisted implementation, debugging, tests and documentation.

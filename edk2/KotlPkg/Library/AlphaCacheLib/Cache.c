@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: BSD-2-Clause-Patent */
 #include <Base.h>
 #include <Library/CacheMaintenanceLib.h>
-VOID EFIAPI InvalidateInstructionCache(VOID){__asm__ volatile("mb;call_pal 0x86":::"memory");}
+VOID EFIAPI InvalidateInstructionCache(VOID){__asm__ volatile("mb; .long 0x60005400":::"memory");}
 VOID *EFIAPI InvalidateInstructionCacheRange(VOID *p,UINTN n){(void)n;InvalidateInstructionCache();return p;}
 VOID EFIAPI WriteBackInvalidateDataCache(VOID){__asm__ volatile("mb":::"memory");}
 VOID EFIAPI WriteBackDataCache(VOID){WriteBackInvalidateDataCache();}

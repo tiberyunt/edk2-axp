@@ -5,7 +5,7 @@ OUT := $(ROOT)/build/grub-$(MODE)
 CROSS ?= $(abspath $(ROOT)/toolchain/bin/alpha-linux-gnu-)
 CC = $(CROSS)gcc
 LD = $(CROSS)ld
-CFLAGS = -std=gnu11 -Os -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -ffunction-sections -fdata-sections -mno-fp-regs -mcpu=ev67 -mlarge-data -G0 -fshort-wchar -DGRUB_KERNEL -Iinclude -I$(OUT) -I$(SOURCE)/include -I$(SOURCE)/grub-core/lib/posix_wrap -I$(ROOT)/include
+CFLAGS = -std=gnu11 -Os -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -ffunction-sections -fdata-sections -mno-fp-regs -mcpu=ev67 -mlarge-data -G0 -fshort-wchar -DGRUB_KERNEL -Iinclude -I$(OUT) -I$(SOURCE)/include -I$(SOURCE)/grub-core/lib/posix_wrap -I$(ROOT)/include -I$(ROOT)/firmware
 ifeq ($(MODE),native)
 CFLAGS += -DKOTL_NATIVE
 LINK := $(ROOT)/firmware/kotl/apps.ld
@@ -33,7 +33,7 @@ $(OUT)/static.o: port/static.c include/config.h Makefile | $(OUT)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(OUT)/%.o: port/%.S Makefile | $(OUT)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(OUT)/entry.o: $(ROOT)/apps/entry.S Makefile | $(OUT)
+$(OUT)/entry.o: $(ROOT)/apps/entry.S $(ROOT)/firmware/kotl/ksi-call.S Makefile | $(OUT)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(OUT)/grub.elf: $(OBJECTS) $(LINK)
 	$(LD) --emit-relocs --gc-sections -T $(LINK) -o $@ $(OUT)/entry.o $(filter-out $(OUT)/entry.o,$(OBJECTS))

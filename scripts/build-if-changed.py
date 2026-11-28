@@ -15,7 +15,7 @@ checksum = hashlib.sha256(repr(command).encode())
 for source in sorted(set(args.input)):
     files = sorted(source.rglob('*')) if source.is_dir() else [source]
     for file in files:
-        if file.is_file() and '__pycache__' not in file.parts:
+        if file.is_file() and file.suffix != '.md' and '__pycache__' not in file.parts:
             checksum.update(str(file).encode())
             checksum.update(file.read_bytes())
 stamp = args.output.with_name(args.output.name + '.inputs-sha256')

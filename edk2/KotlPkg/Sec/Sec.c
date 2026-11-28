@@ -18,7 +18,7 @@ static RETURN_STATUS EFIAPI ReadImage(VOID *Handle,UINTN Offset,UINTN *Size,VOID
 VOID EFIAPI SecMain(KOTL_PLATFORM_INFO *Info)
 {
  ASSERT(Info!=NULL && Info->Magic==0x4b4f544c424f4f54ULL && Info->RamSize>=0x4000000);
- DEBUG((DEBUG_INFO,"EDK II Kotl SEC: native EV9, RAM %Lu MiB\n",Info->RamSize>>20));
+ DEBUG((DEBUG_INFO,"EDK II Kotl SEC: physical F-mode EV9, RAM %Lu MiB\n",Info->RamSize>>20));
  PE_COFF_LOADER_IMAGE_CONTEXT Image;ZeroMem(&Image,sizeof Image);
  Image.Handle=(VOID*)KotlDxeStart;Image.ImageRead=ReadImage;
  RETURN_STATUS Status=PeCoffLoaderGetImageInfo(&Image);ASSERT_RETURN_ERROR(Status);
@@ -48,7 +48,7 @@ VOID EFIAPI SecMain(KOTL_PLATFORM_INFO *Info)
  CopyGuid(&Module->ModuleName,&CoreGuid);Module->EntryPoint=Image.EntryPoint;
  EFI_HOB_FIRMWARE_VOLUME *Fv=Hob(EFI_HOB_TYPE_FV,sizeof *Fv);
  Fv->BaseAddress=(UINTN)KotlFvStart;Fv->Length=KotlFvEnd-KotlFvStart;
- EFI_HOB_CPU *Cpu=Hob(EFI_HOB_TYPE_CPU,sizeof *Cpu);Cpu->SizeOfMemorySpace=48;Cpu->SizeOfIoSpace=16;
+ EFI_HOB_CPU *Cpu=Hob(EFI_HOB_TYPE_CPU,sizeof *Cpu);Cpu->SizeOfMemorySpace=44;Cpu->SizeOfIoSpace=16;
  EFI_HOB_GUID_TYPE *Platform=Hob(EFI_HOB_TYPE_GUID_EXTENSION,sizeof *Platform+sizeof *Info);
  CopyGuid(&Platform->Name,&gKotlPlatformHobGuid);CopyMem(Platform+1,Info,sizeof *Info);
  Phit->EfiEndOfHobList=(UINTN)Next;Hob(EFI_HOB_TYPE_END_OF_HOB_LIST,sizeof(EFI_HOB_GENERIC_HEADER));

@@ -3,12 +3,12 @@
 #include <Library/CpuExceptionHandlerLib.h>
 #include <Library/DebugLib.h>
 extern VOID AlphaExceptionEntry(VOID);
-VOID AlphaFatalException(VOID){register UINT64 cause __asm__("$1");__asm__ volatile(".long 0x64200003":"=r"(cause));DebugAssert("Alpha native trap",(UINTN)cause,"unhandled K-level exception");for(;;){}}
+VOID AlphaFatalException(VOID){register UINT64 cause __asm__("$1");__asm__ volatile(".long 0x64200102":"=r"(cause));DebugAssert("Alpha native trap",(UINTN)cause,"unhandled F-level exception");for(;;){}}
 EFI_STATUS EFIAPI InitializeCpuExceptionHandlers(EFI_VECTOR_HANDOFF_INFO *Info)
 {
     if(Info!=NULL)return EFI_UNSUPPORTED;
-    register UINT64 address __asm__("$1")=(UINTN)AlphaExceptionEntry;
-    __asm__ volatile(".long 0x74010001"::"r"(address):"memory");return EFI_SUCCESS;
+    /* Retained stage-one FVEC handles IMB and precise F failures. */
+    return EFI_SUCCESS;
 }
 EFI_STATUS EFIAPI InitializeSeparateExceptionStacks(VOID *Buffer,UINTN *Bytes)
 {

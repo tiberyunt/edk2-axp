@@ -26,6 +26,59 @@ void protocol_remove_handle(EFI_HANDLE logical)
 {
  for(unsigned i=0;i<24;i++)if(Handles[i].logical==logical){for(unsigned n=0;n<Handles[i].count;n++)boot_services.UninstallProtocolInterface(Handles[i].real,&Handles[i].guids[n],Handles[i].interfaces[n]);memset(&Handles[i],0,sizeof Handles[i]);}
 }
+/* Runtime images occupy a retained tail arena. Reserve its free pages before
+ * loaders run; describe boot-only allocations there as reserved to the OS. */
+static EFI_STATUS (*CoreMap)(UINTN*,EFI_MEMORY_DESCRIPTOR*,UINTN*,UINTN*,uint32_t*);
+static uint64_t RetainedBase;
+static EFI_MEMORY_DESCRIPTOR RuntimeMap[256];
+uint64_t KotlEdkRetainedBase(void){return RetainedBase;}
+static EFI_STATUS runtime_map(UINTN *bytes,EFI_MEMORY_DESCRIPTOR *map,UINTN *key,UINTN *stride,uint32_t *version)
+{
+ EFI_STATUS status=CoreMap(bytes,map,key,stride,version);
+ if(status)return status;
+ for(UINTN at=0;at<*bytes;at+=*stride) {
+  EFI_MEMORY_DESCRIPTOR *d=(void*)((uint8_t*)map+at);
+  if(d->PhysicalStart>=RetainedBase && d->PhysicalStart<Info.ram_base+Info.ram_size &&
+     !(d->Attribute&(1ULL<<63)))d->Type=EfiReservedMemoryType;
+ }
+ return EFI_SUCCESS;
+}
+EFI_STATUS KotlEdkValidateRuntime(void)
+{
+ UINTN bytes=sizeof(RuntimeMap),key,stride;uint32_t version;
+ EFI_STATUS s=CoreMap(&bytes,RuntimeMap,&key,&stride,&version);if(s)return s;
+ for(UINTN at=0;at<bytes;at+=stride) {
+  EFI_MEMORY_DESCRIPTOR *d=(void*)((uint8_t*)RuntimeMap+at);
+  if((d->Type==EfiRuntimeServicesCode || d->Type==EfiRuntimeServicesData) &&
+     (d->PhysicalStart<RetainedBase || d->PhysicalStart>Info.ram_base+Info.ram_size ||
+      d->NumberOfPages>(Info.ram_base+Info.ram_size-d->PhysicalStart)/4096))
+      return EFI_UNSUPPORTED;
+ }
+ return EFI_SUCCESS;
+}
+static void fence_runtime(void)
+{
+ RetainedBase=Info.ram_base+Info.ram_size-0x1000000;
+ CoreMap=boot_services.GetMemoryMap;
+ UINTN bytes=sizeof(RuntimeMap),key,stride;uint32_t version;
+ EFI_STATUS s=CoreMap(&bytes,RuntimeMap,&key,&stride,&version);if(s)halt();
+ for(UINTN at=0;at<bytes;at+=stride) {
+  EFI_MEMORY_DESCRIPTOR *d=(void*)((uint8_t*)RuntimeMap+at);
+  uint64_t end=d->PhysicalStart+d->NumberOfPages*4096;
+  if(d->Type==EfiConventionalMemory && end>RetainedBase && d->PhysicalStart<Info.ram_base+Info.ram_size) {
+   EFI_PHYSICAL_ADDRESS start=d->PhysicalStart>RetainedBase?d->PhysicalStart:RetainedBase;
+   s=boot_services.AllocatePages(AllocateAddress,EfiBootServicesData,(end-start)/4096,&start);
+   if(s){puts_serial("FAIL: EDK II runtime fence allocation ");hex_serial(start);puts_serial(" status ");hex_serial(s);puts_serial("\n");halt();}
+  }
+ }
+ if(KotlEdkValidateRuntime()) {puts_serial("FAIL: EDK II runtime images exceed retained arena\n");halt();}
+ system_table.BootServices->GetMemoryMap=runtime_map;
+ boot_services.GetMemoryMap=runtime_map;
+ system_table.BootServices->Hdr.CRC32=0;
+ boot_services.CalculateCrc32(system_table.BootServices,system_table.BootServices->Hdr.HeaderSize,
+                            &system_table.BootServices->Hdr.CRC32);
+ puts_serial("EDK II retained runtime arena reserved\n");
+}
 static void notify(EFI_EVENT event,void *context){(void)event;(void)context;}
 void events_signal_group(const EFI_GUID *guid){EFI_EVENT event; if(!boot_services.CreateEventEx(EVT_NOTIFY_SIGNAL,TPL_CALLBACK,notify,0,guid,&event)){boot_services.SignalEvent(event);boot_services.CloseEvent(event);}}
 static EFI_STATUS load(uint8_t policy,EFI_HANDLE parent,void *path,void *source,UINTN bytes,EFI_HANDLE *image)
@@ -48,6 +101,7 @@ void KotlLegacyInitialize(EFI_HANDLE image,EFI_SYSTEM_TABLE *table,KOTL_BOOT_INF
  Driver=image;Info=*info;native_boot_info=&Info;system_table=*table;boot_services=*table->BootServices;
  CoreLoad=boot_services.LoadImage;CoreStart=boot_services.StartImage;boot_services.LoadImage=load;boot_services.StartImage=start;
  serial_init();variables_init(table->RuntimeServices);settings_load();display_init();
+ kotl_pal_init();
 }
 void KotlLegacyConsoleChar(char c){putchar_serial(c);}
 uint32_t KotlLegacyKey(void){return platform_key();}
@@ -57,6 +111,7 @@ void KotlLegacyVirtualize(EFI_STATUS (*convert)(UINTN,void**))
 {convert(0,(void**)&Info.syscon);convert(0,(void**)&native_boot_info);}
 void KotlLegacyBoot(void)
 {
+ fence_runtime();
  boot_manager();display_console(firmware_settings.graphics);
  if(boot_use_variables()){EFI_STATUS s=boot_options_run();if(s!=EFI_NOT_FOUND){if(boot_active)halt();return;}}
  void *buffer=0,*path=0;UINTN bytes=0;EFI_HANDLE device=0,image=0;

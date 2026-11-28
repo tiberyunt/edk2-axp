@@ -54,7 +54,7 @@
  LegacyPlatformLib|KotlPkg/Library/LegacyPlatformLib/LegacyPlatformLib.inf
  UefiRuntimeLib|MdePkg/Library/UefiRuntimeLib/UefiRuntimeLib.inf
 [PcdsFixedAtBuild]
- # The current native mapping is coarse RWX; do not advertise page protection
- # which the CPU driver cannot enforce at EFI's 4 KiB allocation granularity.
+ # F mode is physical; do not advertise per-image page protection that this
+ # platform cannot enforce at EFI's 4 KiB allocation granularity.
  gEfiMdeModulePkgTokenSpaceGuid.PcdImageProtectionPolicy|0
  gEfiMdeModulePkgTokenSpaceGuid.PcdDxeNxMemoryProtectionPolicy|0

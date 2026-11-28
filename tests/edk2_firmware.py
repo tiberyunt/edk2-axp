@@ -29,10 +29,10 @@ if __name__=='__main__':
     run('firmware-grub',e.ROOT/'build/grub-native/GRUBAXP64.EFI',('388 arithmetic checks','PASS_EDK_GRUB'),
         {'grub.cfg':b'alpha_selftest\nset timeout=0\nmenuentry "EDK GRUB" {\n echo PASS_EDK_GRUB\n halt\n}\n'})
     run('firmware-runtime',OUT/'RUNTIMESMOKE.EFI',(
-        'EDK II hardware IRQ WaitForEvent','EDK II RTC validation','EDK II RTC set',
+        'EDK II cooperative timer WaitForEvent','EDK II RTC validation','EDK II RTC set',
         'EDK II stale map key rejection','EDK II ExitBootServices','NVMe quiesced; IOMMU returned to default deny',
-        'EDK II physical runtime RTC','EDK II SetVirtualAddressMap','EDK II virtual runtime RTC',
-        'EDK II virtual runtime variable','EDK II virtual runtime variable write','EDK II virtual stack runtime shutdown'))
+        'EDK II physical runtime RTC','EDK II nonidentity runtime map rejected','EDK II identity SetVirtualAddressMap','EDK II identity runtime RTC',
+        'EDK II identity runtime variable','EDK II identity runtime variable write','EDK II physical stack runtime shutdown'))
 
     store=OUT/'firmware-boot-variables.bin';store.unlink(missing_ok=True)
     run('firmware-boot-seed',e.OUT/'BOOTCONFIG.EFI',('standard boot variables persisted',),store=store)
