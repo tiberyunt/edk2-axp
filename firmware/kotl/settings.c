@@ -20,7 +20,7 @@ static int valid(FIRMWARE_SETTINGS *value)
     value->checksum = 0;
     int ok = value->magic == MAGIC && value->version == 1 && value->bytes == sizeof(*value) &&
              (value->timeout == 2 || value->timeout == 5 || value->timeout == 10) &&
-             value->graphics <= 1 && value->preferred_bdf < 256 &&
+             value->graphics <= 1 && value->pal_personality <= 1 && value->preferred_bdf < 256 &&
              value->preferred_partition < 128 && crc32(value, sizeof(*value)) == checksum;
     value->checksum = checksum;
     return ok;
@@ -61,5 +61,6 @@ EFI_STATUS settings_save(const FIRMWARE_SETTINGS *value)
     if (*(volatile uint64_t *)(native_boot_info->syscon + 0x3008))
         return EFI_DEVICE_ERROR;
     firmware_settings = candidate;
+    kotl_pal_fdt_default(candidate.pal_personality ? 2 : 1);
     return EFI_SUCCESS;
 }

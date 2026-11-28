@@ -103,8 +103,8 @@ void firmware_main(void)
         kotl_fatal();
     puts_serial("PASS: physical F-level UEFI and retained KSI services\n");
     services_init();
-    kotl_pal_init();
     settings_load();
+    kotl_pal_init();
     display_init();
     if (native_boot_info->boot_mode == 0) {
         boot_manager();

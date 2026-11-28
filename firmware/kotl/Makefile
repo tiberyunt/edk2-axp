@@ -196,7 +196,7 @@ $(OUT)/resident-pal.o: $(OUT)/resident-pal.S
 	$(CC) $(CFLAGS) -c $< -o $@
 
 .PHONY: pal-test-apps
-pal-test-apps: $(OUT)/PALNATIVE.EFI $(OUT)/PALFULL.EFI $(OUT)/PALBAD.EFI $(OUT)/PALPROTECT.EFI $(OUT)/PALFWPROTECT.EFI $(OUT)/PALRTPROTECT.EFI $(OUT)/PAL4K.EFI
+pal-test-apps: $(OUT)/PALNATIVE.EFI $(OUT)/PALFULL.EFI $(OUT)/PALBAD.EFI $(OUT)/PALPROTECT.EFI $(OUT)/PALFWPROTECT.EFI $(OUT)/PAL4K.EFI
 $(OUT)/pal-test-native.o: $(ROOT)/apps/pal-test.c $(ROOT)/include/efi-kotl-pal.h kotl.h | $(OUT)
 	$(CC) $(CFLAGS) -DTEST_MODEL=1 -DTEST_BAD_CONTEXT=0 -c $< -o $@
 $(OUT)/pal-test-full.o: $(ROOT)/apps/pal-test.c $(ROOT)/include/efi-kotl-pal.h kotl.h | $(OUT)
@@ -250,9 +250,33 @@ $(OUT)/pal-fw-protect.elf: $(OUT)/app-entry.o $(OUT)/app-lib.o $(OUT)/pal-test-n
 $(OUT)/PALFWPROTECT.EFI: $(OUT)/pal-fw-protect.elf
 	python3 $(ROOT)/scripts/elf-to-pe.py $< $@ --base 0x101000000 --relocatable
 
+# OSF ABI conformance executes K/U transitions through resident PAL.
+pal-test-apps: $(OUT)/PALOSF.EFI
+$(OUT)/osf-loader.o: $(ROOT)/apps/pal-test.c $(ROOT)/include/efi-kotl-pal.h kotl.h | $(OUT)
+	$(CC) $(CFLAGS) -DTEST_MODEL=2 -DTEST_OSF=1 -DTEST_BAD_CONTEXT=0 -c $< -o $@
+$(OUT)/osf-kernel.o: $(ROOT)/apps/osf-test-kernel.S | $(OUT)
+	$(CC) $(CFLAGS) -c $< -o $@
+$(OUT)/osf-test.elf: $(OUT)/app-entry.o $(OUT)/app-lib.o $(OUT)/osf-loader.o $(OUT)/osf-kernel.o apps.ld
+	$(LD) --emit-relocs -T apps.ld -o $@ $(filter %.o,$^)
+$(OUT)/PALOSF.EFI: $(OUT)/osf-test.elf
+	python3 $(ROOT)/scripts/elf-to-pe.py $< $@ --base 0x101000000 --relocatable
+
+pal-test-apps: $(OUT)/PALVMS.EFI
+$(OUT)/pal-vms.o: $(ROOT)/apps/pal-test.c $(ROOT)/include/efi-kotl-pal.h kotl.h | $(OUT)
+	$(CC) $(CFLAGS) -DTEST_MODEL=1 -DTEST_VMS=1 -DTEST_BAD_CONTEXT=0 -c $< -o $@
+$(OUT)/pal-vms.elf: $(OUT)/app-entry.o $(OUT)/app-lib.o $(OUT)/pal-vms.o $(OUT)/pal-kernel-native.o apps.ld
+	$(LD) --emit-relocs -T apps.ld -o $@ $(filter %.o,$^)
+$(OUT)/PALVMS.EFI: $(OUT)/pal-vms.elf
+	python3 $(ROOT)/scripts/elf-to-pe.py $< $@ --base 0x101000000 --relocatable
+
+pal-test-apps: $(OUT)/PALRTPROTECT.EFI
 $(OUT)/pal-kernel-rt-protect.o: $(ROOT)/apps/pal-test-kernel.S | $(OUT)
 	$(CC) $(CFLAGS) -DTEST_IMPL=9 -DTEST_BAD_MEMORY=3 -c $< -o $@
 $(OUT)/pal-rt-protect.elf: $(OUT)/app-entry.o $(OUT)/app-lib.o $(OUT)/pal-test-native.o $(OUT)/pal-kernel-rt-protect.o apps.ld
 	$(LD) --emit-relocs -T apps.ld -o $@ $(filter %.o,$^)
 $(OUT)/PALRTPROTECT.EFI: $(OUT)/pal-rt-protect.elf
 	python3 $(ROOT)/scripts/elf-to-pe.py $< $@ --base 0x101000000 --relocatable
+
+pal-test-disks: $(OUT)/pal-osf-esp.img
+$(OUT)/pal-osf-esp.img: $(OUT)/PALOSF.EFI $(ROOT)/scripts/make-esp.py
+	python3 $(ROOT)/scripts/make-esp.py $< $@

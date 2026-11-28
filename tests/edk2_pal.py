@@ -9,6 +9,7 @@ OUT=ROOT/'build/kotl-efi'
 spec=importlib.util.spec_from_file_location('esp',ROOT/'scripts/make-esp.py')
 esp=importlib.util.module_from_spec(spec);spec.loader.exec_module(esp)
 for name,app,part,smp,bad in [
+    ('osf-abi','PALOSF.EFI','21564','4,sockets=1,cores=4,threads=1','osf'),
     ('native-4k','PAL4K.EFI','21564','4,sockets=1,cores=4,threads=1',False),
     ('native','PALNATIVE.EFI','21564','4,sockets=1,cores=4,threads=1',False),
     ('full','PALFULL.EFI','21564','4,sockets=1,cores=4,threads=1',False),
@@ -31,7 +32,9 @@ for name,app,part,smp,bad in [
     (OUT/('pal-test-'+name+'.log')).write_text(text)
     assert result.returncode==0,(name,text)
     assert 'PASS: PAL selection, copied descriptor and stale-key retry' in text,(name,text)
-    if bad=='protected':
+    if bad=='osf':
+        assert 'KOTL OSF PCB EXCEPTIONS USER SYSCALL PASS' in text and 'FAIL' not in text,(name,text)
+    elif bad=='protected':
         assert 'fatal exception cause=0000000000000004' in text and 'KERNEL HANDOFF PASS' not in text,(name,text)
     elif bad:
         assert 'FAIL: invalid retained PAL handoff context' in text and 'entering kernel' not in text,(name,text)

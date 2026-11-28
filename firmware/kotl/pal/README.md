@@ -25,7 +25,9 @@ canonical KPAL/SHA-384 metadata. The payload has no mutable globals: per-hart
 state and the F trap stack live in the PPI scratch area. Calls to retained
 firmware use the service entry supplied by Info.
 
-This is the initial firmware/UEFI personality, not a Linux-ready OSF/1 PAL.
+The OSF/1 CPU personality now implements PCB switching, exception/interrupt
+frames, K/U transitions and syscall return. HWRPB/SRM and SMP platform startup
+are still required before Linux can boot.
 See [the ABI and limits](../../../docs/kotl-firmware-pal.md) and run
 `make test-edk2-pal` from the repository root for actual UEFI-to-kernel tests.
 The upstream snapshot is a reference/provenance source; the build compiles the

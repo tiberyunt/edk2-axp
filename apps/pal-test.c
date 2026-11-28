@@ -26,6 +26,14 @@ EFI_STATUS efi_main(EFI_HANDLE image,EFI_SYSTEM_TABLE *st)
     KOTL_PAL_INFO info;
     require(pal->GetInfo(pal,&info)==0 && info.ppi==0x10000 && info.resident_image==1,
             u"resident image discovery\r\n");
+#if TEST_VMS
+    KOTL_PAL_ENTER rejected_entry=0;void *rejected_context=0;
+    require(pal->Activate(pal,0,1,0,0,&rejected_entry,&rejected_context)==EFI_UNSUPPORTED &&
+            pal->Activate(pal,2,1,0,0,&rejected_entry,&rejected_context)==EFI_UNSUPPORTED &&
+            !rejected_entry && !rejected_context && KOTL_READ_CSR(0x108)==0,
+            u"VMS default must fail before exit without UNIX fallback\r\n");
+    st->ConOut->OutputString(st->ConOut,u"PASS: unavailable VMS default rejected; explicit UNIX still discoverable\r\n");
+#endif
     uint64_t id=0xdead;
     require(pal->Stage(pal,"not an image",12,&id)==EFI_UNSUPPORTED && id==0xdead,
             u"external Stage must not silently accept unverified content\r\n");
@@ -40,6 +48,9 @@ EFI_STATUS efi_main(EFI_HANDLE image,EFI_SYSTEM_TABLE *st)
     middle[(code>>23)&1023]=((base+0x8000)>>13)<<32|0x101;
     leaf[(code>>13)&1023]=(code>>13)<<32|0x1101;
     leaf[((code+8192)>>13)&1023]=((code+8192)>>13)<<32|0x1101;
+#if TEST_OSF
+    for(unsigned i=0;i<4;i++)leaf[((code>>13)+i)&1023]=((code+i*8192)>>13)<<32|(i==2?0x3301:0x1101);
+#endif
     uint64_t root_u=base|6,root_k=(base+4096)|6;
 #elif TEST_GRANULE == 12
     uint64_t *l2=(void *)(base+0x1000),*l1=(void *)(base+0x2000),*l0=(void *)(base+0x3000);
@@ -60,7 +71,10 @@ EFI_STATUS efi_main(EFI_HANDLE image,EFI_SYSTEM_TABLE *st)
     memcpy((void *)code,pal_test_kernel,pal_test_kernel_end-pal_test_kernel);
     __asm__ volatile("mb;call_pal 0x86":::"memory");
     KOTL_OS_HANDOFF handoff={KOTL_HANDOFF_MAGIC,1,sizeof(handoff),code,code+0x4000,0,
-                             root_u,root_k,{0x1234,(uint64_t)pal->GetInfo,0,0,0,0}};
+                             root_u,root_k,{0x1234,root_u&~7ULL,0,0,0,0}};
+#if !TEST_OSF
+    handoff.args[1]=(uint64_t)pal->GetInfo;
+#endif
     KOTL_PAL_ENTER enter=0;
     void *context=0;
     handoff.magic=0;

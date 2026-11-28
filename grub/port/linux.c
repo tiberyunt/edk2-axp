@@ -79,15 +79,107 @@ static grub_err_t ev9_handoff_command(grub_command_t cmd, int argc, char **argv)
     return GRUB_ERR_NONE;
 }
 
-static grub_err_t linux_command(grub_command_t cmd, int argc, char **argv)
+/* Stage files using GRUB filesystems; delegate the final UEFI/PAL transition
+ * to LINUX.EFI so both direct boot and GRUB use the same validated boot ABI. */
+#include <kotl-linux-boot.h>
+static struct kotl_linux_load linux_options;
+static UINTN linux_pages,initrd_pages;
+static void *linux_loader;
+static grub_size_t linux_loader_size;
+static grub_err_t unload_linux_uefi(void)
+{
+    EFI_BOOT_SERVICES *bs=alpha_efi_system->BootServices;
+    if(linux_pages)bs->FreePages(linux_options.kernel,linux_pages);
+    if(initrd_pages)bs->FreePages(linux_options.initrd,initrd_pages);
+    linux_pages=initrd_pages=0;
+    grub_free(linux_loader);linux_loader=0;linux_loader_size=0;
+    grub_memset(&linux_options,0,sizeof(linux_options));
+    return GRUB_ERR_NONE;
+}
+static grub_err_t boot_linux_uefi(void)
+{
+    EFI_BOOT_SERVICES *bs=alpha_efi_system->BootServices;EFI_HANDLE child=0;
+    EFI_GUID guid=EFI_LOADED_IMAGE_PROTOCOL_GUID;EFI_LOADED_IMAGE_PROTOCOL *loaded=0;
+    EFI_STATUS status=bs->LoadImage(0,grub_efi_image_handle,0,linux_loader,linux_loader_size,&child);
+    if(status)return grub_error(GRUB_ERR_BAD_OS,"Linux EFI loader LoadImage failed (%llx)",(unsigned long long)status);
+    status=bs->HandleProtocol(child,&guid,(void **)&loaded);
+    if(!status) {
+        loaded->LoadOptions=&linux_options;loaded->LoadOptionsSize=sizeof(linux_options);
+        grub_printf("Starting Kotl Linux: UEFI + DTB, UNIX PAL\n");
+        status=bs->StartImage(child,0,0);
+        loaded->LoadOptions=0;loaded->LoadOptionsSize=0;
+    }
+    bs->UnloadImage(child);
+    return grub_error(GRUB_ERR_BAD_OS,"Linux EFI loader returned (%llx)",(unsigned long long)status);
+}
+static int stage_linux_file(const char *name,grub_uint64_t maximum,EFI_PHYSICAL_ADDRESS *pa,
+                           UINTN *pages,grub_uint64_t *bytes)
+{
+    grub_file_t file=grub_file_open(name,GRUB_FILE_TYPE_LINUX_KERNEL);
+    if(!file)return 0;
+    if(!file->size || file->size>maximum) {
+        grub_file_close(file);grub_error(GRUB_ERR_BAD_OS,"invalid Linux file size");return 0;
+    }
+    *pages=(file->size+4095)/4096;*pa=~(EFI_PHYSICAL_ADDRESS)0;
+    EFI_BOOT_SERVICES *bs=alpha_efi_system->BootServices;
+    EFI_STATUS status=bs->AllocatePages(AllocateMaxAddress,EfiLoaderData,*pages,pa);
+    /* Keep the fixed kernel destination (64..160 MiB above DRAM base) free.
+     * Larger machines stage high; smaller ones stage below that window. */
+    if(!status && *pa<0x10a000000ULL && *pa+*pages*4096>0x104000000ULL) {
+        bs->FreePages(*pa,*pages);*pa=0x103ffffffULL;
+        status=bs->AllocatePages(AllocateMaxAddress,EfiLoaderData,*pages,pa);
+    }
+    if(status){*pages=0;grub_file_close(file);grub_error(GRUB_ERR_OUT_OF_MEMORY,"cannot stage Linux file");return 0;}
+    *bytes=file->size;
+    int success=grub_file_read(file,(void *)*pa,file->size)==(grub_ssize_t)file->size;
+    grub_file_close(file);
+    if(!success) {
+        bs->FreePages(*pa,*pages);*pages=0;
+        grub_error(GRUB_ERR_READ_ERROR,"short Linux file read");
+    }
+    return success;
+}
+static grub_err_t linux_command(grub_command_t cmd,int argc,char **argv)
 {
     (void)cmd;
-    (void)argc;
-    (void)argv;
-    return grub_error(
-        GRUB_ERR_NOT_IMPLEMENTED_YET,
-        "Linux/Alpha requires OSF PAL and 8 KiB pages; native EV9 needs a kernel port");
+    if(argc<1)return grub_error(GRUB_ERR_BAD_ARGUMENT,"linux requires an ELF kernel");
+    struct kotl_linux_load next={KOTL_LINUX_LOAD_MAGIC,1,sizeof(next),0,0,0,0,{0}};
+    grub_size_t length=0;
+    for(int i=1;i<argc;i++) {
+        grub_size_t n=grub_strlen(argv[i]);
+        if(n+length+(i>1)>=sizeof(next.command_line))
+            return grub_error(GRUB_ERR_BAD_ARGUMENT,"Linux command line exceeds 255 bytes");
+        if(i>1)next.command_line[length++]=' ';
+        grub_memcpy(next.command_line+length,argv[i],n);length+=n;
+    }
+    grub_file_t loader=grub_file_open("/EFI/BOOT/LINUX.EFI",GRUB_FILE_TYPE_EFI_CHAINLOADED_IMAGE);
+    if(!loader)return grub_errno;
+    if(!loader->size || loader->size>4*1024*1024){grub_file_close(loader);return grub_error(GRUB_ERR_BAD_OS,"invalid LINUX.EFI");}
+    grub_size_t size=loader->size;void *buffer=grub_malloc(size);
+    if(!buffer){grub_file_close(loader);return grub_errno;}
+    int success=grub_file_read(loader,buffer,size)==(grub_ssize_t)size;
+    grub_file_close(loader);
+    if(!success){grub_free(buffer);return grub_error(GRUB_ERR_READ_ERROR,"cannot read LINUX.EFI");}
+    EFI_PHYSICAL_ADDRESS pa;UINTN pages;grub_uint64_t bytes;
+    if(!stage_linux_file(argv[0],64*1024*1024,&pa,&pages,&bytes)){grub_free(buffer);return grub_errno;}
+    next.kernel=pa;next.kernel_size=bytes;
+    grub_loader_unset();
+    linux_options=next;linux_pages=pages;linux_loader=buffer;linux_loader_size=size;
+    grub_loader_set(boot_linux_uefi,unload_linux_uefi,0);
+    return GRUB_ERR_NONE;
 }
+static grub_err_t initrd_command(grub_command_t cmd,int argc,char **argv)
+{
+    (void)cmd;
+    if(!linux_loader)return grub_error(GRUB_ERR_BAD_ARGUMENT,"load Linux before initrd");
+    if(argc!=1)return grub_error(GRUB_ERR_BAD_ARGUMENT,"initrd requires one archive");
+    EFI_PHYSICAL_ADDRESS pa;UINTN pages;grub_uint64_t bytes;
+    if(!stage_linux_file(argv[0],256*1024*1024,&pa,&pages,&bytes))return grub_errno;
+    if(initrd_pages)alpha_efi_system->BootServices->FreePages(linux_options.initrd,initrd_pages);
+    linux_options.initrd=pa;linux_options.initrd_size=bytes;initrd_pages=pages;
+    return GRUB_ERR_NONE;
+}
+
 #else
 #define MAX_SEGMENTS 16
 struct allocation {
@@ -350,11 +442,11 @@ static grub_err_t initrd_command(grub_command_t cmd, int argc, char **argv)
 void alpha_linux_init(void)
 {
     grub_register_command("linux", linux_command, "FILE [ARGS...]",
-                          "Load Linux/Alpha (OSF PAL compatibility only).");
+                          "Load Linux/Alpha through UNIX PAL.");
 #ifdef KOTL_NATIVE
     grub_register_command("ev9handoff", ev9_handoff_command, "FILE",
                           "Stage a self-contained EV9 EFI handoff application.");
 #else
-    grub_register_command("initrd", initrd_command, "FILE", "Load a Linux initramfs archive.");
 #endif
+    grub_register_command("initrd", initrd_command, "FILE", "Load a Linux initramfs archive.");
 }

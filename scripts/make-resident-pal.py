@@ -6,7 +6,7 @@ import struct
 import sys
 payload=Path(sys.argv[1]).read_bytes()
 header=bytearray(192)
-struct.pack_into('<4sHHIIQIIQQQQIII',header,0,b'KPAL',1,192,0x80000000,0x10000,
+struct.pack_into('<4sHHIIQIIQQQQIII',header,0,b'KPAL',1,192,1,0x10000,
                  1,0,0x62,0,65536,65536,65536,192,len(payload),1)
 assert 0<len(payload)<=65536
 digest=hashlib.sha384(header+payload).digest()

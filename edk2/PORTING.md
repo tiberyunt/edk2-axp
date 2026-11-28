@@ -81,9 +81,11 @@ XRET. Invalid post-exit context is fail-stop. No allocation or Boot Services cal
 occurs in final transfer. The frozen DTB layout records resident/pending/active
 state without resizing during transfer.
 
-The image is a firmware/UEFI personality subset, not full OSF/1. Exception frames,
-PCB/context switching, user/syscall return, HWRPB/SRM, secondary scheduling and
-Linux remain work. QEMU PALcode sources and hashes are retained for provenance;
+The resident UNIX image now implements OSF/1 PCB switching, exception/interrupt
+frames, user/syscall return and demand KSEG mappings. Kotl Linux now discovers
+the platform through a UEFI memory-map/DTB boot block and boots Gentoo Bash;
+firmware HWRPB/SRM is outside that path. Secondary scheduling remains work. F10 Main saves a
+UNIX/VMS default; VMS activation is explicitly unsupported. QEMU PALcode sources and hashes are retained for provenance;
 the adapted GPL sources compile into this image. External signatures/Db/Dbx,
 SVN persistence and TPM measurement are not implemented.
 

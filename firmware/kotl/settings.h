@@ -5,7 +5,7 @@
 typedef struct {
     uint64_t magic;
     uint32_t version, bytes, timeout, graphics, preferred_bdf, preferred_nsid, preferred_partition;
-    uint32_t checksum, reserved[6];
+    uint32_t checksum, pal_personality, reserved[5];
 } FIRMWARE_SETTINGS;
 _Static_assert(sizeof(FIRMWARE_SETTINGS) == 64, "settings wire format");
 extern FIRMWARE_SETTINGS firmware_settings;

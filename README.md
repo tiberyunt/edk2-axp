@@ -9,7 +9,10 @@ DXE physically at F privilege, with FMODEL=0 and translation off.
 The platform supplies NVMe/GPT/FAT32 boot, BootOrder/BootNext, serial and Bochs
 GOP, the centered Kotl logo and black F10/F12 menus. Alpha GRUB runs here.
 A QEMU-derived resident Kotl PAL provides a tested UEFI-to-kernel handoff in
-native 4/16 KiB and full-PAL legacy modes. Linux still needs a complete OSF/1 PAL.
+native 4/16 KiB and full-PAL legacy modes. The OSF/1 CPU interface now covers PCB switching, exception/interrupt frames
+and user/syscall return. The companion [Kotl Linux](../kotl-linux/README.md)
+boots Gentoo Bash using UEFI/DTB platform discovery and UNIX PAL, without
+firmware HWRPB/SRM. Kernel output uses serial and GOP.
 
 ## Build and run
 
@@ -36,12 +39,16 @@ not fetch Linux or build the separate Clipper GRUB port.
 Flash: `build/edk2-flash/kotl-edk2-flash.bin`. Settings and variables persist
 under `build/edk2/`; disks use snapshot mode. Exit serial QEMU with Ctrl-a x.
 
+F10 -> Main -> PALcode selects UNIX (OSF/1) or VMS. VMS is saved for future use;
+activation returns unsupported without silently falling back to UNIX.
+
 ## PAL transfer demo
 
 ```sh
 make run-edk2-pal                         # native 4 KiB kernel transport test
 make run-edk2-pal EDK2_PAL_MODEL=pal       # native 16 KiB
 make run-edk2-pal EDK2_PAL_MODEL=full-pal  # legacy 8 KiB
+make run-edk2-pal EDK2_PAL_MODEL=osf       # PCB, traps and U-mode syscalls
 make test-edk2-pal
 ```
 
@@ -72,6 +79,11 @@ BootOrder/BootNext, RTC/variables across ExitBootServices, F10/F12 and 1080p,
 1440p and 4K. PAL tests cover copied descriptors, early Enter, stale map keys,
 SMT exclusion, corrupt context and K-mode reads of protected PAL/EFI/runtime
 code. See [port details](edk2/PORTING.md).
+
+`python3 tests/runtime_map.py` checks retained-arena memory-map splitting.
+Even when DXE coalesces allocations across the arena boundary, boot-only pages
+inside the retained 16 MiB tail are reported as reserved. Descriptor extensions,
+runtime attributes and the map key are preserved without allocating memory.
 
 F masks ordinary hardware interrupts by specification. Firmware timer events
 therefore run cooperatively at BaseLib enable/pause safe points; arbitrary

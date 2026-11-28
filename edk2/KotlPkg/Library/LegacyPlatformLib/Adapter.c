@@ -34,13 +34,47 @@ static EFI_MEMORY_DESCRIPTOR RuntimeMap[256];
 uint64_t KotlEdkRetainedBase(void){return RetainedBase;}
 static EFI_STATUS runtime_map(UINTN *bytes,EFI_MEMORY_DESCRIPTOR *map,UINTN *key,UINTN *stride,uint32_t *version)
 {
+ UINTN capacity=bytes?*bytes:0;
  EFI_STATUS status=CoreMap(bytes,map,key,stride,version);
- if(status)return status;
- for(UINTN at=0;at<*bytes;at+=*stride) {
-  EFI_MEMORY_DESCRIPTOR *d=(void*)((uint8_t*)map+at);
-  if(d->PhysicalStart>=RetainedBase && d->PhysicalStart<Info.ram_base+Info.ram_size &&
-     !(d->Attribute&(1ULL<<63)))d->Type=EfiReservedMemoryType;
+ if(status==EFI_BUFFER_TOO_SMALL) {
+  /* Either retained-arena boundary may split an existing descriptor. */
+  if(bytes && stride)*bytes+=2*(*stride);
+  return status;
  }
+ if(status)return status;
+ uint64_t arena_end=Info.ram_base+Info.ram_size;
+ UINTN extra=0,original=*bytes;
+ for(UINTN at=0;at<original;at+=*stride) {
+  EFI_MEMORY_DESCRIPTOR *d=(void*)((uint8_t*)map+at);
+  uint64_t end=d->PhysicalStart+d->NumberOfPages*4096;
+  if(d->PhysicalStart<RetainedBase && end>RetainedBase)extra+=*stride;
+  if(d->PhysicalStart<arena_end && end>arena_end)extra+=*stride;
+ }
+ if(extra>capacity-original){*bytes=original+extra;return EFI_BUFFER_TOO_SMALL;}
+ UINTN out=original+extra;
+ /* Expand backwards without allocating or changing the map key. Preserve
+  * descriptor extensions and attributes; split even when CoreMap has merged
+  * boot allocations below the arena with its held BootServicesData pages. */
+ for(UINTN at=original;at;at-=*stride) {
+  uint8_t *source=(uint8_t*)map+at-*stride;
+  EFI_MEMORY_DESCRIPTOR saved=*(EFI_MEMORY_DESCRIPTOR*)source;
+  uint64_t cuts[4]={saved.PhysicalStart,0,0,0};unsigned n=1;
+  uint64_t end=saved.PhysicalStart+saved.NumberOfPages*4096;
+  if(saved.PhysicalStart<RetainedBase && end>RetainedBase)cuts[n++]=RetainedBase;
+  if(saved.PhysicalStart<arena_end && end>arena_end)cuts[n++]=arena_end;
+  cuts[n]=end;
+  while(n) {
+   --n;out-=*stride;
+   uint8_t *destination=(uint8_t*)map+out;
+   if(destination!=source)memcpy(destination,source,*stride);
+   EFI_MEMORY_DESCRIPTOR *d=(void*)destination;
+   d->PhysicalStart=cuts[n];d->NumberOfPages=(cuts[n+1]-cuts[n])/4096;
+   if(saved.VirtualStart)d->VirtualStart=saved.VirtualStart+cuts[n]-saved.PhysicalStart;
+   if(cuts[n]>=RetainedBase && cuts[n]<arena_end && !(saved.Attribute&(1ULL<<63)))
+    d->Type=EfiReservedMemoryType;
+  }
+ }
+ *bytes=original+extra;
  return EFI_SUCCESS;
 }
 EFI_STATUS KotlEdkValidateRuntime(void)

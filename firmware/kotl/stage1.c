@@ -47,7 +47,7 @@ void *memset(void *d, int v, size_t n)
 }
 static int supported(uint64_t function)
 {
-    return function <= KSI_TIME || function == KSI_BOOT_EXIT || function == KSI_WALLTIME;
+    return function <= KSI_TIME || function == KSI_BOOT_EXIT || function == KSI_WALLTIME || function == KSI_PCC_OFFSET;
 }
 void stage1_service(uint64_t *registers)
 {
@@ -84,6 +84,9 @@ void stage1_service(uint64_t *registers)
     case KSI_WALLTIME:
         value=*(volatile uint64_t *)(boot.syscon+0x5000)*1000000000ULL+
               *(volatile uint64_t *)(boot.syscon+0x5008);
+        break;
+    case KSI_PCC_OFFSET:
+        *(volatile uint64_t *)(boot.syscon+0x6010)=(uint32_t)argument;
         break;
     case KSI_BOOT_EXIT:
         if (argument)

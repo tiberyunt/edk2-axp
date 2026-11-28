@@ -240,6 +240,7 @@ run-edk2: qemu-kotl edk2-firmware grub-native-disk
 run-edk2-display: qemu-kotl edk2-firmware grub-native-disk
 	build/qemu-kotl/qemu-system-alpha -M kotl-ev9,part=21564,settings-file=build/edk2/settings.bin,variables-file=build/edk2/variables.bin -m 128M -display $(DISPLAY_BACKEND) -serial stdio -monitor none -nic none -bios build/edk2-flash/kotl-edk2-flash.bin -device $(KOTL_DISPLAY_DEVICE) -drive if=none,id=boot,format=raw,file=build/grub-native/esp.img,snapshot=on -device nvme,drive=boot,serial=EDKBOOT,addr=1
 test-edk2-firmware: qemu-kotl edk2-firmware edk2-app grub-native kotl-efi
+	$(PYTHON) tests/runtime_map.py
 	$(MAKE) -C firmware/kotl boot-option-apps
 	$(PYTHON) -u tests/edk2_firmware.py
 
@@ -258,3 +259,8 @@ EDK2_PAL_MODEL ?= pal-4k
 run-edk2-pal: qemu-kotl edk2-firmware
 	$(MAKE) -C firmware/kotl pal-test-disks
 	build/qemu-kotl/qemu-system-alpha -M kotl-ev9,part=21564 -m 128M -smp 4,sockets=1,cores=4,threads=1 -nographic -nic none -bios build/edk2-flash/kotl-edk2-flash.bin -drive if=none,id=boot,format=raw,file=build/kotl-efi/pal-$(EDK2_PAL_MODEL)-esp.img,snapshot=on -device nvme,drive=boot,serial=EDKPAL,addr=1
+
+.PHONY: test-edk2-setup
+test-edk2-setup: qemu-kotl edk2-firmware edk2-app
+	$(MAKE) -C firmware/kotl pal-test-apps
+	$(PYTHON) -u tests/edk2_setup.py

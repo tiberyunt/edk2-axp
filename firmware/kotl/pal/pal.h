@@ -9,5 +9,11 @@
 typedef struct { int64_t error; uint64_t value; } PAL_KSI_RESULT;
 PAL_KSI_RESULT pal_ksi(uint64_t function,uint64_t argument,const uint64_t *info);
 /* Per-hart state is separate from the private 64 KiB trap stack. */
-typedef struct { uint64_t sysval,usp,kgp,ipl,vpt; } PAL_STATE;
+typedef struct {
+    uint64_t sysval,usp,kgp,ipl,vpt,pcbb,ksp,mces,entry[6];
+    uint64_t os_root; /* Original upper-half root, before the KSEG shadow. */
+    uint64_t bootstrap_pcb[8];
+} PAL_STATE;
+uint64_t pal_rpcc(void);
+void pal_nested_fault(void) __attribute__((noreturn));
 #endif

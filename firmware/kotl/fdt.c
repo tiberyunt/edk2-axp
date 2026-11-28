@@ -229,7 +229,7 @@ int kotl_parse_fdt(const void *blob, KOTL_BOOT_INFO *info)
             console = 1;
         }
     if (!console || info->ram_base != KOTL_RAM || info->ram_size < 64 * 1024 * 1024ULL ||
-        info->ram_size > 1024 * 1024 * 1024ULL)
+        info->ram_size > 128 * 1024 * 1024 * 1024ULL)
         return 0;
     if (info->syscon >= 0x100000000ULL || info->timer >= 0x100000000ULL ||
         info->kaia >= 0x100000000ULL || info->iommu >= 0x100000000ULL ||

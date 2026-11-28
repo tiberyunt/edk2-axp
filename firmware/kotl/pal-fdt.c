@@ -1,7 +1,8 @@
 /* Fixed-size resident/pending/active PAL discovery. SPDX-License-Identifier: MIT */
 #include "kotl.h"
 #include "platform.h"
-static uint8_t *pending,*active;
+#include "settings.h"
+static uint8_t *pending,*active,*default_personality;
 static uint32_t read32(const uint8_t *p)
 {
     return (uint32_t)p[0]<<24|(uint32_t)p[1]<<16|(uint32_t)p[2]<<8|p[3];
@@ -34,6 +35,10 @@ void kotl_pal_fdt_state(unsigned model,int committed)
     if(committed && active)write32(active,model);
     else if(pending)write32(pending,model);
 }
+void kotl_pal_fdt_default(unsigned personality)
+{
+    if(default_personality)write32(default_personality,personality);
+}
 int kotl_pal_fdt_init(void)
 {
     uint8_t *dtb=(void *)native_boot_info->dtb;
@@ -56,21 +61,22 @@ int kotl_pal_fdt_init(void)
     }
     if(!insert || strings<structure+nstructure || strings+nstrings!=total)return 0;
     uint8_t blob[512]={0},names[256]={0},value[4];
-    unsigned length=0,nnames=0,pending_offset=0,active_offset=0;
+    unsigned length=0,nnames=0,pending_offset=0,active_offset=0,default_offset=0;
     length=node(blob,length,"firmware");length=node(blob,length,"kotl-pal");
     const char *keys[]={"compatible","kotl,policy","kotl,ppi-version","kotl,resident-image",
-                        "kotl,personality","kotl,pending-model","kotl,active-model"};
+                        "kotl,personality","kotl,pending-model","kotl,active-model","kotl,default-personality"};
     const char *compat="kotl,resident-pal-draft01",*policy="permissive-resident-dev";
-    for(unsigned i=0;i<7;i++) {
+    for(unsigned i=0;i<8;i++) {
         unsigned name=nstrings+nnames,n=string_size(keys[i]);
         memcpy(names+nnames,keys[i],n);nnames+=n;
         if(i<2) {
             const char *text=i?policy:compat;
             length=property(blob,length,name,text,string_size(text));
         } else {
-            write32(value,i==2?0x10000:i==3?1:i==4?0x80000000:0);
+            write32(value,i==2?0x10000:i==3?1:i==4?1:i==7?(firmware_settings.pal_personality?2:1):0);
             if(i==5)pending_offset=length+12;
             if(i==6)active_offset=length+12;
+            if(i==7)default_offset=length+12;
             length=property(blob,length,name,value,4);
         }
     }
@@ -83,6 +89,6 @@ int kotl_pal_fdt_init(void)
     write32(dtb+4,total+length+nnames);write32(dtb+12,strings+length);
     write32(dtb+32,nstrings+nnames);write32(dtb+36,nstructure+length);
     native_boot_info->dtb_size=total+length+nnames;
-    pending=dtb+insert+pending_offset;active=dtb+insert+active_offset;
+    pending=dtb+insert+pending_offset;active=dtb+insert+active_offset;default_personality=dtb+insert+default_offset;
     return 1;
 }

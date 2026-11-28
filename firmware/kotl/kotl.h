@@ -18,6 +18,7 @@
 #define KSI_MODEL_SELECT 15
 #define KSI_BOOT_EXIT 16
 #define KSI_WALLTIME 17
+#define KSI_PCC_OFFSET 18
 #define KOTL_BOOT_INFO_BASE 0x01000000ULL
 #define KSI_OK 0
 #define KSI_UNSUPPORTED (-2LL)
@@ -57,6 +58,7 @@ void boot_manager(void);
 void kotl_pal_init(void);
 int kotl_pal_fdt_init(void);
 void kotl_pal_fdt_state(unsigned,int);
+void kotl_pal_fdt_default(unsigned);
 int boot_use_variables(void);
 uint64_t boot_selected(void **, uint64_t *, void **);
 void display_ui_begin(void);

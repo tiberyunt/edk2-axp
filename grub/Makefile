@@ -57,3 +57,5 @@ $(OUT)/selftest.o: port/selftest.c include/config.h Makefile | $(OUT)
 
 $(OUT)/linux.o: port/linux.c include/config.h Makefile | $(OUT)
 	$(CC) $(CFLAGS) -c $< -o $@
+
+$(OUT)/linux.o: include/kotl-linux-boot.h

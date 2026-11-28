@@ -137,6 +137,12 @@ pal_start_kernel:
 pal_trap:
  .long 0x741e0140
  .long 0x74010141
+ /* A fault inside PAL must not overwrite the interrupted PAL C stack. */
+ .long 0x64200100
+ srl $1,8,$1
+ and $1,3,$1
+ cmpeq $1,3,$1
+ bne $1,pal_nested
  .long 0x64200000
  .long 0x67c0010e
  ldq $30,48($30)
@@ -226,6 +232,23 @@ pal_trap:
  ldq $29,232($30)
  ldq $30,240($30)
  .long 0x78000000
+pal_nested:
+ .long 0x64200000
+ .long 0x67c0010e
+ ldq $30,48($30)
+ sll $1,16,$1
+ addq $30,$1,$30
+ ldah $30,1($30)
+ lda $30,-0x8000($30)
+ br $27,1f
+1: ldgp $29,0($27)
+ lda $27,pal_nested_fault
+ jsr $26,($27),pal_nested_fault
+ br $31,.
+.globl pal_rpcc
+pal_rpcc:
+ rpcc $0
+ ret $31,($26),1
 .globl pal_ksi
 .ent pal_ksi
 pal_ksi:

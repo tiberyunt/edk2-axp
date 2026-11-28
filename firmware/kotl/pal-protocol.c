@@ -3,6 +3,7 @@
 #include "services.h"
 #include "efi-kotl-pal.h"
 #include "pal-layout.h"
+#include "settings.h"
 #include "resident-pal-meta.h"
 extern const uint8_t resident_pal_start[],resident_pal_end[];
 extern void kotl_enter_pal(uint64_t,uint64_t) __attribute__((noreturn));
@@ -23,7 +24,7 @@ static EFI_STATUS get_info(EFI_KOTL_PAL_PROTOCOL *self,KOTL_PAL_INFO *out)
 {
     if(!boot_active)return EFI_UNSUPPORTED;
     if(self!=&protocol || !out)return EFI_INVALID_PARAMETER;
-    *out=(KOTL_PAL_INFO){1,0x10000,0x80000000,KOTL_RESIDENT_PAL,6,1};
+    *out=(KOTL_PAL_INFO){1,0x10000,1,KOTL_RESIDENT_PAL,6,1};
     return EFI_SUCCESS;
 }
 static EFI_STATUS stage(EFI_KOTL_PAL_PROTOCOL *self,const void *image,UINTN size,uint64_t *id)
@@ -42,7 +43,7 @@ static int root_valid(uint64_t root,uint64_t model)
     if(selector==3 || (legacy && selector!=2) || (model==2 && !legacy))return 0;
     uint64_t alignment=legacy?4096:1ULL<<granule;
     uint64_t base=root&~7ULL;
-    return !(base&(alignment-1)) && base>=KOTL_RAM+0x800000 &&
+    return !(base&(alignment-1)) && base>=KOTL_RAM+0x1000000 &&
         base<native_boot_info->ram_base+native_boot_info->ram_size &&
 #ifdef KOTL_EDK2
         base<KotlEdkRetainedBase() &&
@@ -86,7 +87,7 @@ static EFI_STATUS enter(void *context)
     KOTL_WRITE_CSR(0x11a,descriptor(0x80000000,31,(3ULL<<6)|(1ULL<<14)|(1ULL<<10)));
     KOTL_WRITE_CSR(0x11c,descriptor(0x10000000000ULL,40,(3ULL<<6)|(1ULL<<14)|(1ULL<<10)));
     KOTL_WRITE_CSR(0x11d,descriptor(PAL_BASE,16,(5ULL<<6)|(1ULL<<12)));
-    KOTL_WRITE_CSR(0x11e,descriptor(PAL_DATA,20,(3ULL<<6)|(1ULL<<12)|(1ULL<<13)));
+    KOTL_WRITE_CSR(0x11e,descriptor(PAL_DATA,23,(3ULL<<6)|(1ULL<<12)|(1ULL<<13)));
     KOTL_WRITE_CSR(0x11f,descriptor(PAL_INFO,16,(1ULL<<6)|(1ULL<<12)));
     KOTL_WRITE_CSR(0x11b,descriptor(KOTL_RAM,ram_shift,(7ULL<<6)|(1ULL<<12)|
                                   (1ULL<<13)|(1ULL<<10)|(1ULL<<9)));
@@ -100,7 +101,10 @@ static EFI_STATUS activate(EFI_KOTL_PAL_PROTOCOL *self,uint64_t image,uint64_t m
 {
     if(!boot_active)return EFI_UNSUPPORTED;
     if(selected_model)return EFIERR(20); /* EFI_ALREADY_STARTED */
-    if(self!=&protocol || image!=KOTL_RESIDENT_PAL || (model!=1 && model!=2) ||
+    if(self!=&protocol)return EFI_INVALID_PARAMETER;
+    if(!image)image=firmware_settings.pal_personality?2:KOTL_RESIDENT_PAL;
+    if(image==2){puts_serial("VMS PALcode is not available\n");return EFI_UNSUPPORTED;}
+    if(image!=KOTL_RESIDENT_PAL || (model!=1 && model!=2) ||
        !handoff || size!=sizeof(*handoff) || !entry || !context)return EFI_INVALID_PARAMETER;
     KOTL_OS_HANDOFF copy=*handoff;
     if(copy.magic!=KOTL_HANDOFF_MAGIC || copy.version!=1 || copy.size!=sizeof(copy) ||
@@ -119,7 +123,7 @@ static EFI_STATUS activate(EFI_KOTL_PAL_PROTOCOL *self,uint64_t image,uint64_t m
     memset((void *)PAL_BASE,0,65536);
     memcpy((void *)PAL_BASE,resident_pal_start,bytes);
     if(memcmp((void *)PAL_BASE,resident_pal_start,bytes))return EFI_LOAD_ERROR;
-    memset((void *)PAL_DATA,0,0x100000);
+    memset((void *)PAL_DATA,0,0x800000);
     memset((void *)PAL_INFO,0,65536);
     uint64_t *p=(void *)PAL_INFO;
     p[0]=(0x100ULL<<32)|0x10000;p[1]=KOTL_READ_CSR(0x10a);
@@ -131,13 +135,14 @@ static EFI_STATUS activate(EFI_KOTL_PAL_PROTOCOL *self,uint64_t image,uint64_t m
     p[8]=native_boot_info->kaia;p[9]=native_boot_info->timer;p[10]=native_boot_info->uart;
     p[11]=PAL_INFO+0x200;p[12]=native_boot_info->ksi_entry;
     p[14]=native_boot_info->dtb;p[16]=(uint64_t)CONTEXT;
+    p[17]=native_boot_info->syscon;p[18]=native_boot_info->iommu;
     uint32_t *identity=(void *)(PAL_INFO+0x180);
-    identity[0]=0x80000000;identity[1]=0;
+    identity[0]=1;identity[1]=0;
     *(uint64_t *)(identity+2)=1;identity[4]=0x10000;identity[5]=0x62;
     memcpy(identity+6,resident_pal_digest,48);
     uint64_t *map=(void *)(PAL_INFO+0x200);
-    map[0]=2;map[1]=KOTL_RAM;map[2]=0x800000;map[3]=1;
-    map[5]=KOTL_RAM+0x800000;map[6]=native_boot_info->ram_size-0x800000;
+    map[0]=2;map[1]=KOTL_RAM;map[2]=0x1000000;map[3]=1;
+    map[5]=KOTL_RAM+0x1000000;map[6]=native_boot_info->ram_size-0x1000000;
 #ifdef KOTL_EDK2
     map[0]=3;map[2]=0x1000000;
     map[5]=KOTL_RAM+0x1000000;map[6]=KotlEdkRetainedBase()-map[5];
@@ -158,5 +163,5 @@ void kotl_pal_init(void)
     static const EFI_GUID guid=EFI_KOTL_PAL_PROTOCOL_GUID;
     protocol=(EFI_KOTL_PAL_PROTOCOL){1,get_info,stage,activate};
     if(protocol_publish(&pal_handle,&guid,&protocol))kotl_fatal();
-    puts_serial("Kotl resident PAL: QEMU-derived, Permissive development policy\n");
+    puts_serial("Kotl resident PAL: UNIX / OSF-1, QEMU-derived, Permissive development policy\n");
 }

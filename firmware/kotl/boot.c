@@ -264,8 +264,8 @@ static void setup_screen(unsigned tab, unsigned row, const FIRMWARE_SETTINGS *ed
                    settings_persistent() ? "File backed" : "Until QEMU exits", 0);
         format_number(number, count);
         menu_field(15, "Bootable EFI partitions", number, 0);
-        menu_help("System information.", "Use Left/Right to", "open another tab.",
-                  "F12 is one-time boot.");
+        menu_field(17,"PALcode",edit->pal_personality ? "VMS (not available)" : "UNIX (OSF/1)",1);
+        menu_help("Enter selects UNIX", "or VMS. UNIX is OSF/1.", "VMS is reserved for", "a future personality.");
     } else if (tab == 1) {
         if (count)
             candidate_label(label, preferred(edit));
@@ -391,6 +391,10 @@ static void firmware_setup(void)
                 discover();
                 status = " Storage scan complete.";
             }
+        } else if (key == 13 && tab == 0) {
+            edit.pal_personality = !edit.pal_personality;
+            status = edit.pal_personality ? " VMS selected for future use; no VMS PAL is available."
+                                          : " UNIX selected: OSF/1 PALcode.";
         } else if (key == 13 && tab == 2 && row == 0)
             edit.graphics = !edit.graphics;
         else
